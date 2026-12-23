@@ -9,6 +9,7 @@ internal sealed partial class DockWindow
     private readonly DispatcherTimer visibilityTimer=new(DispatcherPriority.Normal) {Interval=TimeSpan.FromMilliseconds(110)};
     private bool confirmRestore;
     internal Func<Point,bool,bool> DetectFullscreen {get;init;}=new FullscreenDetector().ShouldHide;
+    internal Action<DockEntry>? LaunchDesktopItem {get;init;}
     internal string? DesktopRoot {get;init;}
     internal MiniDesktop? DesktopPanel=>desktop;
     private readonly DesktopIconCache desktopIcons=new();
@@ -106,7 +107,7 @@ internal sealed partial class DockWindow
         {
             DismissDesktop();
             if(!State.Pinned) State.Fold();
-            if(!string.IsNullOrEmpty(path)) Launch(new DockEntry(null,path));
+            if(!string.IsNullOrEmpty(path)) (LaunchDesktopItem??Launch)(new DockEntry(null,path));
         },desktopIcons,DesktopRoot){Owner=this};
         popup.Closed+=(_,_)=>{
             if(ReferenceEquals(prepared,popup)) prepared=null;

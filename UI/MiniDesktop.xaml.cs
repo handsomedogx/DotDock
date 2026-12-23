@@ -31,7 +31,6 @@ internal partial class MiniDesktop : Window
     private int session,brandPalette=-1;
     private DesktopListing? rootListing;
     private readonly DesktopIconCache icons;
-    private readonly Stack<(string? Folder,int Filter,double Offset)> history=new();
     private sealed class Cell : Grid
     {
         public readonly Image Icon=new(){Width=40,Height=40,Stretch=Stretch.Uniform,
@@ -46,7 +45,6 @@ internal partial class MiniDesktop : Window
     private CancellationTokenSource? read;
     private DesktopItem[] items=[];
     private DesktopItem[] filtered=[];
-    private string? current;
     private int filter, firstIndex=-1, lastIndex=-1;
     private int message;
     private bool loading,ending=true,scrolling,resettingOffset;
@@ -55,7 +53,7 @@ internal partial class MiniDesktop : Window
     private string? error;
     private readonly RadioButton[] chips;
     internal Rect BoundsPixels {get;private set;}
-    internal string? DirectoryPath=>current;
+    internal string? DirectoryPath=>root;
     internal int ItemCount=>items.Length;
     internal int FilteredCount=>filtered.Length;
     internal Grid TileAt(int index)=>visible[index].Element;
@@ -68,11 +66,10 @@ internal partial class MiniDesktop : Window
         this.preferences=preferences;
         this.finish=finish;
         this.icons=icons;
-        current=root;
         InitializeComponent();
         InitializeMenu();
         InitializeMove();
-        catalog=new DesktopCatalog(()=>{if(!ending) _=Refresh(false);});
+        catalog=new DesktopCatalog(()=>{if(!ending) _=Refresh();});
         chips=[All,Folders,Apps,Files];
         foreach(var chip in chips)
         {
@@ -92,8 +89,7 @@ internal partial class MiniDesktop : Window
         Scroller.PreviewMouseDown+=(_,_)=>StopScroll();
         Scroller.PreviewTouchDown+=(_,_)=>StopScroll();
         Dismiss.Click+=(_,_)=>finish(null);
-        Explorer.Click+=(_,_)=>finish(current??DesktopCatalog.DesktopPath);
-        Back.Click+=(_,_)=>Up();
+        Explorer.Click+=(_,_)=>finish(root??DesktopCatalog.DesktopPath);
         PreviewMouseWheel+=(_,e)=>{
             if(!BlockInput || movingItem!=null) ScrollBy(-e.Delta*RowHeight/120d);
             e.Handled=true;
@@ -107,7 +103,6 @@ internal partial class MiniDesktop : Window
             }
             if(MenuKeys(e)) return;
             if(e.Key==Key.Escape) finish(null);
-            else if(e.Key==Key.Back) Up();
             else if(e.Key==Key.PageDown) ScrollBy(Scroller.ViewportHeight);
             else if(e.Key==Key.PageUp) ScrollBy(-Scroller.ViewportHeight);
             else if(e.Key==Key.Home) ScrollBy(-Scroller.ExtentHeight);
@@ -171,7 +166,7 @@ internal partial class MiniDesktop : Window
         if(disposed || !ending || IsVisible || openingRead) return;
         ResetRoot();
         if(catalog.IsCurrent && rootListing!=null) return;
-        _=Refresh(false,0,true);
+        _=Refresh(0,true);
     }
 
     internal void PauseIfHidden()
@@ -181,17 +176,12 @@ internal partial class MiniDesktop : Window
 
     private void ResetRoot()
     {
-        bool changed=current!=root || history.Count!=0 || filter!=0 || Scroller.VerticalOffset!=0 ||
+        bool changed=filter!=0 || Scroller.VerticalOffset!=0 ||
             (rootListing!=null && rootListing.Items.Length!=items.Length);
-        current=root;
-        history.Clear();
         loading=true;
         filter=0;
         All.IsChecked=true;
         loading=false;
-        Heading.Text="小桌面";
-        Back.Visibility=Visibility.Collapsed;
-        Brand.Visibility=Visibility.Visible;
         SlidePill(false);
         message++;
         if(changed)
@@ -243,7 +233,7 @@ internal partial class MiniDesktop : Window
             Zoom.BeginAnimation(ScaleTransform.ScaleYProperty,Ease(zoom,1,165));
         }
         if(!IsVisible) Show();
-        if(!openingRead && (!catalog.IsCurrent || rootListing==null)) _=Refresh(false,0);
+        if(!openingRead && (!catalog.IsCurrent || rootListing==null)) _=Refresh(0);
     }
 
     private void Position()
@@ -266,33 +256,20 @@ internal partial class MiniDesktop : Window
         read?.Dispose();
         read=null;
     }
-    private async Task Refresh(bool navigation,double? restoreOffset=null,bool warm=false,bool force=false)
+    private async Task Refresh(double? restoreOffset=null,bool warm=false,bool force=false)
     {
         if(disposed || (ending && !warm)) return;
         CancelRead();
         openingRead=true;
         read=new CancellationTokenSource();
         var token=read.Token;
-        if(navigation)
-        {
-            Heading.Text=history.Count==0 ? "小桌面" : Path.GetFileName(current);
-            Back.Visibility=history.Count==0?Visibility.Collapsed:Visibility.Visible;
-            Brand.Visibility=history.Count>0?Visibility.Collapsed:Visibility.Visible;
-            StopScroll();
-            items=filtered=[];
-            ClearTiles();
-            Tiles.Height=0;
-            Hint.Text="正在读取…";
-            Blank.Visibility=Visibility.Visible;
-            Count.Text="";
-        }
         try
         {
-            var listing=await catalog.ReadAsync(current,token);
+            var listing=await catalog.ReadAsync(root,token);
             if(disposed || token.IsCancellationRequested) return;
-            bool initial=current==root && rootListing==null;
-            if(current==root) rootListing=listing;
-            if(!initial && !force && !navigation && error==listing.Error && items.AsSpan().SequenceEqual(listing.Items))
+            bool initial=rootListing==null;
+            rootListing=listing;
+            if(!initial && !force && error==listing.Error && items.AsSpan().SequenceEqual(listing.Items))
             {
                 // Shortcuts and file associations can change independently of
                 // directory metadata. Honor cache expiry without clearing a tile.
@@ -302,7 +279,7 @@ internal partial class MiniDesktop : Window
             }
             items=listing.Items;
             error=listing.Error;
-            Refilter(restoreOffset??(navigation?0:Scroller.VerticalOffset));
+            Refilter(restoreOffset??Scroller.VerticalOffset);
             if(ending) LayoutSheet();
         }
         catch(OperationCanceledException) { }
@@ -344,7 +321,7 @@ internal partial class MiniDesktop : Window
         message++;
         Count.Text=$"{filtered.Length} 个项目";
         Blank.Visibility=filtered.Length==0?Visibility.Visible:Visibility.Collapsed;
-        Hint.Text=error??(filter==0?(history.Count==0?"桌面上还没有项目":"这个文件夹为空"):"当前目录中没有此类项目");
+        Hint.Text=error??(filter==0?"桌面上还没有项目":"当前目录中没有此类项目");
         Tiles.Height=((filtered.Length+Columns-1)/Columns)*(double)RowHeight;
         offset=Math.Clamp(offset,0,Math.Max(0,Tiles.Height-Scroller.ViewportHeight));
         // ScrollViewer updates its extent on the next layout pass. A wheel
@@ -447,27 +424,6 @@ internal partial class MiniDesktop : Window
         }
     }
 
-    private void Enter(DesktopItem item)
-    {
-        if(!item.IsFolder){finish(item.Path);return;}
-        history.Push((current,filter,Scroller.VerticalOffset));
-        Navigate(item.Path,0,0);
-    }
-    private void Up()
-    {
-        if(history.TryPop(out var previous)) Navigate(previous.Folder,previous.Filter,previous.Offset);
-    }
-    private void Navigate(string? directory,int category,double offset)
-    {
-        current=directory;
-        filter=category;
-        loading=true;
-        chips[filter].IsChecked=true;
-        loading=false;
-        SlidePill(true);
-        _=Refresh(true,offset);
-    }
-
     private async void Fill(Image target,DesktopItem item,CancellationToken token)
     {
         var image=await icons.GetAsync(item.Path,token,item.Modified,item.IsFolder);
@@ -505,7 +461,7 @@ internal partial class MiniDesktop : Window
         open.Style=(Style)FindResource("Item");
         open.Content=stack;
         ToolTipService.SetInitialShowDelay(open,670);
-        open.Click+=(_,_)=>{if(!ending && tile.DataContext is DesktopItem target) Enter(target);};
+        open.Click+=(_,_)=>{if(!ending && tile.DataContext is DesktopItem target) finish(target.Path);};
         tile.Children.Add(open);
         var plus=tile.Plus;
         plus.Style=(Style)FindResource("Circle");

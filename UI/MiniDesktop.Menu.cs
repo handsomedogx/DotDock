@@ -44,7 +44,7 @@ internal partial class MiniDesktop
     private long holdUntil;
     private int toastId;
     private nint Handle=>new WindowInteropHelper(this).Handle;
-    private string DirectoryHere=>current??DesktopCatalog.DesktopPath;
+    private string DirectoryHere=>root??DesktopCatalog.DesktopPath;
     private bool InPrompt=>PromptLayer.Visibility==Visibility.Visible;
     private bool BlockInput=>working || movingItem!=null || InPrompt || flyout?.IsOpen==true;
     internal bool ContextActive
@@ -79,7 +79,7 @@ internal partial class MiniDesktop
             highlighted=null;
         };
 
-        menu.Open.Click+=(_,_)=>RunAction(()=>{if(selected!=null) Enter(selected);});
+        menu.Open.Click+=(_,_)=>RunAction(()=>{if(selected!=null) finish(selected.Path);});
         menu.Pin.Click+=(_,_)=>RunAction(ToggleDock);
         menu.Cut.Click+=(_,_)=>RunAction(()=>SetClipboard(true));
         menu.Copy.Click+=(_,_)=>RunAction(()=>SetClipboard(false));
@@ -215,7 +215,7 @@ internal partial class MiniDesktop
         }
         else
         {
-            menu.Thumb.Source=history.Count==0?Brand.Source:DockIcons.Get("files");
+            menu.Thumb.Source=Brand.Source;
             menu.Subtitle.Text=$"{items.Length} 个项目  ·  排序方式";
             menu.ByName.IsChecked=preferences.DesktopSort==0;
             menu.ByType.IsChecked=preferences.DesktopSort==1;
@@ -308,7 +308,7 @@ internal partial class MiniDesktop
     private void RefreshManually()
     {
         icons.Clear();
-        _=Refresh(false,force:true);
+        _=Refresh(force:true);
         ToastMessage("已刷新");
     }
 
@@ -419,7 +419,7 @@ internal partial class MiniDesktop
                 loading=false;
                 SlidePill(true);
             }
-            await Refresh(false);
+            await Refresh();
             if(!ending && ticket==session && editing!=Edit.Recycle)
             {
                 var file=Path.Combine(editing==Edit.Rename?Path.GetDirectoryName(entry!.Path)!:promptDirectory,name);

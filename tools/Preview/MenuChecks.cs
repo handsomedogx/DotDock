@@ -52,7 +52,8 @@ internal static class MenuChecks
         var prefs=new Preferences{X=660,Y=76};
         var far=new Point(-9999,-9999);
         var cursor=far;
-        var w=new DockWindow(shell,prefs){ReadCursor=()=>cursor,DesktopRoot=root,DetectFullscreen=(_,_)=>false};
+        string? launched=null;
+        var w=new DockWindow(shell,prefs){LaunchDesktopItem=entry=>launched=entry.Path,ReadCursor=()=>cursor,DesktopRoot=root,DetectFullscreen=(_,_)=>false};
         app.MainWindow=w;
         w.ContentRendered+=async (_,_)=>{
             try
@@ -146,16 +147,8 @@ internal static class MenuChecks
                 Assert(File.Exists(Path.Combine(root,"阅读清单.txt")),"create text file");
                 await Right(folder);
                 Assert(menu.Paste.IsVisible,"paste inside folder");
-                Action(menu.Open);
-                await Until(()=>mini.DirectoryPath==folder,"open folder");
-                await Task.Delay(400);
-                await Right(null);
-                Action(menu.NewText);
-                await Prompt();
-                await SetName("文件夹内");
-                Assert(File.Exists(Path.Combine(folder,"文件夹内.txt")),"new file in subfolder");
-                Click(mini.Back);
-                await Until(()=>mini.ItemCount==5,"return to root");
+                menu.IsOpen=false;
+                await Task.Delay(350);
                 Click(mini.MoreActions);
                 await Until(()=>menu.IsOpen && menu.SortOptions.IsVisible,"ellipsis menu");
                 menu.IsOpen=false;
@@ -190,9 +183,12 @@ internal static class MenuChecks
                 Assert(!Directory.Exists(folder) && File.ReadAllText(nested)=="sample" &&
                     state.DesktopIndex(nested)>=0 && mini.ItemCount==3,"folder move and nested pin");
                 Console.WriteLine("Mini desktop drop targets, cancellation, collisions, moves and pinned paths passed.");
+                await Right(other);
+                Action(menu.Open);
+                await Until(()=>launched==other && w.DesktopPanel==null,"open folder externally");
                 cursor=far;
-                await Until(()=>w.DesktopPanel==null && state.Open==0,"automatic retraction restored");
-                Console.WriteLine("Right-click item/folder/blank, outside hover, pin, rename, collision, recycle cancellation, sort, create, subfolder, ellipsis and retraction passed.");
+                await Until(()=>state.Open==0,"automatic retraction restored");
+                Console.WriteLine("Right-click item/folder/blank, outside hover, pin, rename, collision, recycle cancellation, sort, create, open folder, ellipsis and retraction passed.");
             }
             catch(Exception ex){Console.WriteLine(ex);Environment.ExitCode=1;}
             finally {w.Close();}

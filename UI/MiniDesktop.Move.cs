@@ -137,7 +137,7 @@ internal partial class MiniDesktop
             }
             if(ending || ticket!=session) return;
             ToastMessage(error??$"已移入「{folder.Label}」");
-            await Refresh(false);
+            await Refresh();
         }
         finally
         {

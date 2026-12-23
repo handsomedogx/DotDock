@@ -64,7 +64,8 @@ internal static class DesktopChecks
         var options=new DockOptions{MaximizeHide=false};
         var prefs=new Preferences{X=680,Y=84,Options=options};
         Point cursor=new(-9999,-9999);
-        var w=new DockWindow(shell,prefs){ReadCursor=()=>cursor,DesktopRoot=root,
+        string? launched=null;
+        var w=new DockWindow(shell,prefs){LaunchDesktopItem=entry=>launched=entry.Path,ReadCursor=()=>cursor,DesktopRoot=root,
             DetectFullscreen=(_,includeMax)=>full || (max && includeMax)};
         var state=w.Surface.State;
         app.MainWindow=w;
@@ -134,16 +135,15 @@ internal static class DesktopChecks
                 Hover(mini.All);
                 Roll(-60);
                 await Task.Delay(460);
-                double oldOffset=mini.Scroller.VerticalOffset;
-                Require(oldOffset>20,"partial scroll before entering folder");
-                Click((Button)mini.TileAt(0).Children[0]);
-                await Until(()=>mini.DirectoryPath!=root && mini.Hint.Text!="正在读取…","subfolder");
-                int before=mini.ItemCount;
-                var changeFile=Path.Combine(mini.DirectoryPath!,"watch-"+Guid.NewGuid().ToString("N")+".txt");
-                File.WriteAllBytes(changeFile,[]);
-                await Until(()=>mini.ItemCount==before+1,"watcher refresh");
-                Click(mini.Back);
-                await Until(()=>mini.ItemCount==59 && mini.All.IsChecked==true && Math.Abs(mini.Scroller.VerticalOffset-oldOffset)<1,"back navigation and scroll offset");
+                Require(mini.Scroller.VerticalOffset>20,"partial scroll");
+                var changeFile=Path.Combine(root,"watch-"+Guid.NewGuid().ToString("N")+".txt");
+                try
+                {
+                    File.WriteAllBytes(changeFile,[]);
+                    await Until(()=>mini.ItemCount==60,"watcher refresh");
+                }
+                finally { File.Delete(changeFile); }
+                await Until(()=>mini.ItemCount==59,"watcher removal");
                 Hover(mini.Folders);
                 Hover(mini.All);
                 await Task.Delay(200);
@@ -158,8 +158,9 @@ internal static class DesktopChecks
                 await Task.Delay(290);
                 Require(w.DesktopPanel==mini && mini.IsVisible && ReferenceEquals(firstTile,mini.TileAt(0)),"window and visible controls reused");
                 Hover(mini.Folders);
+                var folder=(DesktopItem)mini.TileAt(0).DataContext;
                 Click((Button)mini.TileAt(0).Children[0]);
-                await Until(()=>mini.DirectoryPath!=root,"open subfolder before dismiss");
+                Require(folder.IsFolder && launched==folder.Path && w.DesktopPanel==null,"single click launches folder and closes panel");
                 cursor=far;
                 await Until(()=>w.DesktopPanel==null && state.Open==0,"auto hide panel and dock");
                 Console.WriteLine("Instant hover, fixed grid, continuous scroll, hover filtering, folders, refresh and dismissal passed.");
