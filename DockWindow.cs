@@ -79,6 +79,7 @@ internal sealed partial class DockWindow : Window
         useLens=prefs.Refraction;
         State.Changed += entries =>
         {
+            nextRunning=0;
             settings.Entries=entries;
             panel?.Icons.Sync(entries);
             DockPainter.PrepareVisible(State);
@@ -121,8 +122,11 @@ internal sealed partial class DockWindow : Window
         flyout.Settings.Click+=(_,_)=>Dispatcher.BeginInvoke(DispatcherPriority.Input,OpenSettings);
         flyout.OpenEntry.Click+=(_,_)=>{
             if(menuIndex<0 || menuIndex>=State.Items.Count) return;
-            var entry=State.Items[menuIndex].Entry;
-            Launch(entry);
+            OpenTile(menuIndex);
+        };
+        flyout.PinEntry.Click+=(_,_)=>{
+            if(menuIndex>=State.FixedCount && menuIndex<State.Items.Count)
+                State.PinEntry(State.Items[menuIndex].Entry);
         };
         flyout.RemoveEntry.Click += (_,_) => State.Remove(menuIndex);
         flyout.Undo.Click += (_,_) => State.Undo();
@@ -267,6 +271,8 @@ internal sealed partial class DockWindow : Window
         last = now;
         var pos = ReadCursor();
         State.MenuOpen=flyout.IsOpen;
+        if(now>=nextRunning && (State.Options.ShowRunningApps || State.FixedCount<State.Items.Count))
+            UpdateRunning(now);
         if(State.Receiving && now-lastOffer>.15 && (!Placement.PrimaryHeld() || Placement.EscapeHeld()))
             State.CancelEdit();
         // Inactive tool windows may lose capture outside their visible region.
@@ -330,7 +336,7 @@ internal sealed partial class DockWindow : Window
 
     private void TryDrag(Point pos)
     {
-        if(State.Pressed>=0 && !State.Sorting && (pos-pressPoint).Length>view.PixelScale*6)
+        if(State.Pressed>=0 && State.Pressed<State.FixedCount && !State.Sorting && (pos-pressPoint).Length>view.PixelScale*6)
         {
             State.BeginSort(State.Pressed,Local(pos));
             Cursor=State.Fan?Cursors.SizeAll:State.Vertical?Cursors.SizeNS:Cursors.SizeWE;
@@ -374,8 +380,7 @@ internal sealed partial class DockWindow : Window
         else if (pressed>=0 && pressed == State.Hit(Local(pos)))
         {
             State.Pulse(pressed);
-            var entry=State.Items[pressed].Entry;
-            Launch(entry);
+            OpenTile(pressed);
         }
     }
 
@@ -462,6 +467,7 @@ internal sealed partial class DockWindow : Window
         if(finished) return;
         var old=State.Options;
         State.Options=options;
+        if(old.ShowRunningApps!=options.ShowRunningApps) nextRunning=0;
         State.Reduced=options.ReduceMotion || !SystemParameters.ClientAreaAnimation;
         if(useLens!=refraction || options.GlassOpacity==0) ClearLens();
         useLens=refraction;
@@ -491,6 +497,7 @@ internal sealed partial class DockWindow : Window
             return false;
         }
         State.AdoptLayout(settings.Entries);
+        nextRunning=0;
         DockPainter.PrepareVisible(State);
         ApplyAppearance(options,refraction);
         return true;
@@ -504,7 +511,7 @@ internal sealed partial class DockWindow : Window
         DismissDesktop(true);
         flyout.IsOpen=false;
         if(panel!=null) { if(!panel.IsVisible) panel.Show(); panel.Activate(); return; }
-        panel=new SettingsWindow(settings.Options,settings.Refraction,supportLens,State.Items.Select(t=>t.Entry).ToArray(),
+        panel=new SettingsWindow(settings.Options,settings.Refraction,supportLens,State.FixedEntries(),
             ApplyAppearance,CommitAppearance,anchor) {Owner=this};
         panel.SetAxis(State.Vertical,State.Flip,State.CornerSign);
         panel.Closed+=(_,_)=>panel=null;
@@ -525,7 +532,9 @@ internal sealed partial class DockWindow : Window
             flyout.OpenEntry.Header=State.Label(index);
             flyout.EntryImage.Source=DockPainter.GetImage(tile);
         }
-        flyout.RemoveEntry.Visibility=index>=0 ? Visibility.Visible : Visibility.Collapsed;
+        bool temporary=index>=State.FixedCount;
+        flyout.PinEntry.Visibility=temporary ? Visibility.Visible : Visibility.Collapsed;
+        flyout.RemoveEntry.Visibility=index>=0 && !temporary ? Visibility.Visible : Visibility.Collapsed;
         flyout.Undo.Visibility=State.CanUndo ? Visibility.Visible : Visibility.Collapsed;
         flyout.EditDivider.Visibility=index>=0 || State.CanUndo
             ? Visibility.Visible : Visibility.Collapsed;

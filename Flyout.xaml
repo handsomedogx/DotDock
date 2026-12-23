@@ -106,6 +106,9 @@
     <MenuItem x:Name="OpenEntry" Header="打开" Height="43" FontWeight="SemiBold" Tag="detail">
         <MenuItem.Icon><Image x:Name="EntryImage" Width="26" Height="26"/></MenuItem.Icon>
     </MenuItem>
+    <MenuItem x:Name="PinEntry" Header="固定到 Dock" Visibility="Collapsed">
+        <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M12 2 L18 8 L14 9 L11 12 L11 16 L4 9 L8 9 L11 6 Z M7.5 12.5 L2 18"/></MenuItem.Icon>
+    </MenuItem>
     <MenuItem x:Name="RemoveEntry" Header="从 Dock 移除" Tag="danger">
         <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M10 1 A9 9 0 1 1 9.99 1 Z M6 10 H14"/></MenuItem.Icon>
     </MenuItem>

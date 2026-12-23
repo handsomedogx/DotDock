@@ -112,6 +112,9 @@ internal static class SettingsChecks
                 await Task.Delay(300);
                 Capture(panel,"desktop-settings");
                 Check(panel.DesktopMode(0).IsChecked==true && panel.Draft.DesktopDelay==0,"instant by default");
+                panel.Toggle("ShowRunningApps").IsChecked=true;
+                Check(panel.Draft.ShowRunningApps && w.Surface.State.Options.ShowRunningApps,"running icons preview");
+                panel.Toggle("ShowRunningApps").IsChecked=false;
                 panel.DesktopMode(1).IsChecked=true;
                 Check(panel.Draft.OpenWithDock,"follow dock");
                 panel.DesktopMode(2).IsChecked=true;

@@ -35,6 +35,7 @@ internal sealed partial class DockPainter
 
     private readonly Pearl large = new(132);
     private readonly Pearl small = new(76);
+    private static readonly Brush RunningDot=Ink(0xff187ae8);
     private static readonly Brush Aura = Glow(0x985542ff), Halo = Glow(0x823adfff), Rose = Glow(0x8dff59ad);
     private static readonly (Brush Glow,Brush Left,Brush Right)[] LightSets = [
         (Aura,Halo,Rose),
@@ -110,6 +111,8 @@ internal sealed partial class DockPainter
                 if (state.Arrival(i)<1) DrawImpact(dc,area,state.Arrival(i),false);
                 DrawTile(dc,tile,area,a,state.Options,state.Vertical,
                     state.Vertical ? ReflectionRoom(state,i,area) : state.Fan?FanReflectionRoom(state,i,area):double.PositiveInfinity);
+                if(tile.Temporary)
+                    dc.DrawEllipse(RunningDot,null,new Point(area.X+area.Width*.5,area.Bottom+3),2.6,2.6);
                 dc.Pop();
             }
             if(state.Overflow) DrawArrows(dc,state);

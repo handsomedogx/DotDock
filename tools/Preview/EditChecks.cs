@@ -17,6 +17,22 @@ internal static partial class Preview
         Run(50);
         var paths=DockEntry.FromPaths([@"C:\Demo\Editor.lnk",@"C:\Demo\work\",@"C:\Demo\readme.md",@"C:\DEMO\WORK", "bad"]);
         Test(paths.Length==3,"dedup");
+        var temporary=new Motion([]);
+        DockEntry[]? persisted=null;
+        temporary.Changed+=entries=>persisted=entries;
+        temporary.SetRunning(paths);
+        Test(temporary.Slot(0)>0 && persisted==null,"running only on right");
+        temporary.BeginSort(0,p);
+        Test(!temporary.Sorting,"cannot reorder temporary apps");
+        temporary.BeginReceive([paths[1]],new Point(260,0));
+        Test(temporary.DropFiles() && temporary.FixedCount==1 && temporary.Items.Count==3 &&
+            persisted?.Length==1 && persisted[0]==paths[1],"drop pins without duplicate");
+        temporary.Remove(0);
+        temporary.SetRunning(paths);
+        temporary.Undo();
+        Test(temporary.FixedCount==1 && temporary.Items.Count==3 && temporary.Items[0].Entry==paths[1],"undo with temporary icons");
+        temporary.SetRunning([]);
+        Test(temporary.Items.Count==1 && temporary.Items[0].Entry==paths[1],"pinned stays after exit");
         s.BeginReceive(paths,p);
         Run(16);
         Test(s.Gap==4 && s.Items.Count==8,"preview gap");

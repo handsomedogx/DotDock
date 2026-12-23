@@ -20,6 +20,7 @@ internal sealed record DockOptions
     public int IdleFps { get; init; } = 60;
     public int Direction { get; init; }
     public bool CornerFan { get; init; } = true;
+    public bool ShowRunningApps { get; init; }
     public bool HoverDesktop { get; init; } = true;
     public bool OpenWithDock { get; init; }
     public int DesktopDelay { get; init; }

@@ -213,7 +213,7 @@ internal partial class SettingsWindow : Window
         AddRange(DesktopPage,"圆点悬停等待",nameof(DockOptions.DesktopDelay),0,1200,50,v=>v==0?"即时":v+" ms",true);
         AddToggle(DesktopPage,"全屏时隐藏 Dock",nameof(DockOptions.FullscreenHide),"游戏、视频或 F11 全屏时隐藏圆点和小桌面",null);
         AddToggle(DesktopPage,"最大化时也隐藏",nameof(DockOptions.MaximizeHide),"点击最大化或双击标题栏，保留任务栏时也隐藏",null);
-        Row(DesktopPage,"固定展开",new TextBlock{Text="右键圆点，在菜单中切换", FontSize=13, Foreground=(Brush)FindResource("Muted")});
+        AddToggle(DesktopPage,"显示运行中的应用",nameof(DockOptions.ShowRunningApps),"未固定的应用显示在 Dock 末尾，右键可固定",null);
     }
 
     internal void ShowMirrors(FrameworkElement from)
@@ -331,6 +331,7 @@ internal partial class SettingsWindow : Window
         directions[value.Direction].IsChecked=true;
         toggles["CornerFan"].IsChecked=value.CornerFan;
         desktopModes[value.OpenWithDock?1:value.HoverDesktop?0:2].IsChecked=true;
+        toggles[nameof(value.ShowRunningApps)].IsChecked=value.ShowRunningApps;
         toggles["FullscreenHide"].IsChecked=value.FullscreenHide;
         toggles["MaximizeHide"].IsChecked=value.MaximizeHide;
         ranges["DesktopDelay"].Value=value.DesktopDelay;
@@ -386,6 +387,7 @@ internal partial class SettingsWindow : Window
         {
             Palette=palette, IdleFps=fps[rate],Direction=direction,CornerFan=Flag("CornerFan"),
             HoverDesktop=trigger!=2,OpenWithDock=trigger==1,DesktopDelay=Value("DesktopDelay"),
+            ShowRunningApps=Flag(nameof(Draft.ShowRunningApps)),
             FullscreenHide=Flag("FullscreenHide"),MaximizeHide=Flag("MaximizeHide"),
             Reflections=Flag(nameof(Draft.Reflections)),
             ReflectionOpacity=Value(nameof(Draft.ReflectionOpacity)),

@@ -95,8 +95,10 @@ internal static class WindowChecks
         var prefs = new Preferences { Entries=[..DockEntry.Defaults(),new(null,@"C:\Demo\extra.lnk")] };
         int toggles=0;
         var sampleApp=new DockEntry(null,Environment.ProcessPath!,"Test running app");
+        DockEntry[]? simulated=null;
         DockEntry[] Scan()
         {
+            if(simulated!=null) return simulated;
             var apps=RunningApps.Read();
             Console.WriteLine($"Detected {apps.Length} running applications.");
             return [sampleApp,..apps];
@@ -216,6 +218,35 @@ internal static class WindowChecks
                 await Task.Delay(220);
                 Check(!w.Menu.IsOpen,"menu did not dismiss");
                 await Task.Delay(400);
+                var state=surface.State;
+                var second=new DockEntry(null,System.IO.Path.Combine(Environment.SystemDirectory,"cmd.exe"));
+                simulated=[sampleApp,second,state.Items[^1].Entry];
+                state.Pinned=true;
+                w.ApplyAppearance(prefs.Options with {ShowRunningApps=true},prefs.Refraction);
+                await Task.Delay(800);
+                Check(state.FixedCount==8 && state.Items.Count==10 && state.Items[^2].Temporary &&
+                    state.Slot(8)>0 && prefs.Entries!.Length==8,"temporary suffix excludes pinned apps");
+                int tempPoint=where+(int)Math.Round((state.X+state.Slot(8))*surface.PixelScale);
+                SendMessageW(hwnd,0x205,0,tempPoint);
+                await Task.Delay(300);
+                Check(w.Menu.IsOpen && w.Menu.PinEntry.IsVisible && !w.Menu.RemoveEntry.IsVisible,"temporary context menu");
+                w.Menu.PinEntry.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+                w.Menu.IsOpen=false;
+                Check(state.FixedCount==9 && prefs.Entries!.Length==9 && prefs.Entries[^1]==sampleApp &&
+                    state.Items.Count==10 && state.Items[^1].Temporary,"pin one without persisting other apps");
+                simulated=[];
+                await Task.Delay(1900);
+                Check(state.Items.Count==9 && state.Items[^1].Entry==sampleApp,"exit removes only unpinned apps");
+                simulated=[second];
+                await Task.Delay(1800);
+                Check(state.Items.Count==10,"new window appears");
+                w.ApplyAppearance(prefs.Options,prefs.Refraction);
+                await Task.Delay(180);
+                Check(state.Items.Count==9 && state.FixedCount==9,"disable clears temporary icons");
+                state.Remove(8);
+                state.Pinned=false;
+                await Task.Delay(1100);
+                Console.WriteLine("Running strip, pin, exit, refresh and disable passed.");
                 string[] files = [Environment.ProcessPath!,AppContext.BaseDirectory,System.IO.Path.GetFullPath("README.md")];
                 Check(await DropProbe.DropAsync(c, files),"OLE file drop");
                 await Task.Delay(600);

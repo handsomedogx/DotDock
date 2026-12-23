@@ -11,10 +11,10 @@ namespace DotDock;
 
 internal static class RunningApps
 {
-    // Snapshot task windows on demand. Minimized windows are still running.
-    internal static DockEntry[] Read()
+    // EnumWindows lists the frontmost window first, including minimized apps.
+    private static Dictionary<uint,nint> Windows()
     {
-        var processes=new HashSet<uint>();
+        var processes=new Dictionary<uint,nint>();
         EnumWindows((window,_)=>{
             if(!IsWindowVisible(window) || GetWindowTextLengthW(window)==0) return true;
             uint style=GetWindowLongW(window,-20);
@@ -22,14 +22,35 @@ internal static class RunningApps
             if((style&(tool|noActivate))!=0 || ((style&appWindow)==0 && GetWindow(window,4)!=0)) return true;
             if(DwmGetWindowAttribute(window,14,out int cloaked,4)>=0 && cloaked!=0) return true;
             GetWindowThreadProcessId(window,out uint pid);
-            if(pid!=0 && pid!=Environment.ProcessId) processes.Add(pid);
+            if(pid!=0 && pid!=Environment.ProcessId) processes.TryAdd(pid,window);
             return true;
         },0);
 
+        return processes;
+    }
+
+    internal static bool Activate(DockEntry entry)
+    {
+        var buffer=new StringBuilder(32768);
+        foreach(var (pid,window) in Windows())
+        {
+            using var process=OpenProcess(0x1000,false,pid);
+            int length=buffer.Capacity;
+            if(process.IsInvalid || !QueryFullProcessImageNameW(process,0,buffer.Clear(),ref length) ||
+                !string.Equals(entry.Path,buffer.ToString(),StringComparison.OrdinalIgnoreCase)) continue;
+            if(IsIconic(window)) ShowWindowAsync(window,9); // SW_RESTORE
+            return SetForegroundWindow(window);
+        }
+        return false;
+    }
+
+    internal static DockEntry[] Read()=>Read([]);
+    internal static DockEntry[] Read(DockEntry[] previous)
+    {
         var apps=new List<DockEntry>();
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var buffer=new StringBuilder(32768);
-        foreach(uint pid in processes)
+        foreach(uint pid in Windows().Keys)
         {
             using var process=OpenProcess(0x1000,false,pid); // PROCESS_QUERY_LIMITED_INFORMATION
             if(process.IsInvalid) continue;
@@ -47,6 +68,8 @@ internal static class RunningApps
             string? appId=GetApplicationUserModelId(process,ref length,buffer.Clear())==0 ? buffer.ToString() : null;
             if(appId==null && path.Contains(@"\WindowsApps\",StringComparison.OrdinalIgnoreCase)) continue;
             if(!seen.Add(appId??path)) continue;
+            var cached=Array.Find(previous,e=>e.Path==path && e.AppId==appId);
+            if(cached!=null) { apps.Add(cached); continue; }
             string? label=null;
             try
             {
@@ -72,6 +95,9 @@ internal static class RunningApps
             string.Equals(e.Path,app.Path,StringComparison.OrdinalIgnoreCase));
     }
 
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint window,int command);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
     private delegate bool WindowCallback(nint window,nint data);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback callback,nint data);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);

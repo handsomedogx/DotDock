@@ -10,7 +10,59 @@ namespace DotDock;
 internal sealed partial class DockWindow
 {
     private int runningRequest;
-    internal Func<DockEntry[]> ReadRunningApps {get;init;}=RunningApps.Read;
+    internal Func<DockEntry[]>? ReadRunningApps {get;init;}
+    private DockEntry[] lastApps=[], shortcutLayout=[];
+    private System.Collections.Generic.HashSet<string> shortcutTargets=new(StringComparer.OrdinalIgnoreCase);
+    private double nextRunning, nextShortcuts;
+    private bool scanning;
+    private bool BusyWithItems=>tracking || State.Editing || flyout.IsOpen;
+
+    private async void UpdateRunning(double now)
+    {
+        if(scanning || BusyWithItems) return;
+        if(!State.Options.ShowRunningApps)
+        {
+            State.SetRunning([]);
+            lastApps=[];
+            return;
+        }
+        scanning=true;
+        try
+        {
+            var entries=State.FixedEntries();
+            var previous=lastApps;
+            var apps=await Task.Run(()=>ReadRunningApps?.Invoke()??RunningApps.Read(previous));
+            if(now>=nextShortcuts || !entries.SequenceEqual(shortcutLayout))
+            {
+                shortcutTargets=await ShellIcons.ShortcutTargetsAsync(entries);
+                shortcutLayout=entries;
+                nextShortcuts=now+30;
+            }
+            if(finished || suspended || BusyWithItems || !State.Options.ShowRunningApps ||
+                !entries.SequenceEqual(State.FixedEntries())) return;
+            lastApps=apps;
+            State.SetRunning(apps.Where(app=>!RunningApps.Pinned(app,entries,shortcutTargets)).ToArray());
+            DockPainter.PrepareVisible(State);
+            nextRunning=now+1.5;
+        }
+        catch(Exception e) when(e is not OutOfMemoryException)
+        {
+            nextRunning=now+5;
+            System.Diagnostics.Debug.WriteLine(e);
+        }
+        finally { scanning=false; }
+    }
+
+    private void OpenTile(int index)
+    {
+        var tile=State.Items[index];
+        if(!tile.Temporary) Launch(tile.Entry);
+        else if(!RunningApps.Activate(tile.Entry))
+        {
+            State.Notify("无法切换到该窗口");
+            nextRunning=0;
+        }
+    }
 
     private async Task ShowRunningApps()
     {
@@ -22,8 +74,8 @@ internal sealed partial class DockWindow
         while(menu.Items.Count>1) menu.Items.RemoveAt(1);
         try
         {
-            var entries=State.Items.Select(t=>t.Entry).ToArray();
-            var scan=Task.Run(ReadRunningApps);
+            var entries=State.FixedEntries();
+            var scan=Task.Run(ReadRunningApps??RunningApps.Read);
             var shortcuts=await ShellIcons.ShortcutTargetsAsync(entries);
             var apps=await scan;
             if(request!=runningRequest || !menu.IsSubmenuOpen) return;
