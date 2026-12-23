@@ -1,0 +1,215 @@
+<Window x:Class="DotDock.MiniDesktop" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DotDock 小桌面" WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
+        ShowActivated="False" ShowInTaskbar="False" Topmost="True" WindowStartupLocation="Manual"
+        Width="512" Height="435" Background="Transparent" FontFamily="Microsoft YaHei UI"
+        TextOptions.TextFormattingMode="Display" FontSize="13" Foreground="#182237">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Controls.xaml"/></ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Circle" TargetType="Button" BasedOn="{StaticResource Push}">
+                <Setter Property="Background" Value="#C8FFFFFF"/>
+                <Setter Property="Foreground" Value="#394B65"/>
+                <Setter Property="Width" Value="30"/>
+                <Setter Property="Height" Value="30"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="FontSize" Value="12"/>
+            </Style>
+            <Style x:Key="Category" TargetType="RadioButton">
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Foreground" Value="#445675"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="16" x:Name="CategorySurface">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource Blue}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="CategorySurface" Property="BorderBrush" Value="#649BFA"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="SlimRail" TargetType="ScrollBar">
+                <Setter Property="Width" Value="8"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ScrollBar">
+                            <Grid Background="Transparent">
+                                <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                                    <Track.Thumb>
+                                        <Thumb MinHeight="24" Cursor="Hand">
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Border x:Name="Bar" CornerRadius="3" Width="4" HorizontalAlignment="Right" Margin="0,0,1,0" Background="#56516996"/>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bar" Property="Background" Value="#94718ABB"/></Trigger>
+                                                        <Trigger Property="IsDragging" Value="True"><Setter TargetName="Bar" Property="Background" Value="#CC5288EB"/></Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                    <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+                                    <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+                                </Track>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="Item" TargetType="Button">
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="#1C2840"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="Transparent"
+                                    BorderThickness="1" CornerRadius="16">
+                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Surface" Property="Background" Value="#C8FFFFFF"/>
+                                    <Setter TargetName="Surface" Property="BorderBrush" Value="White"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Surface" Property="BorderBrush" Value="#6A9CFC"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Surface" Property="Background" Value="#CEDFFF"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+        <Grid Width="512" Height="435" x:Name="Sheet" RenderTransformOrigin="0.5,0">
+            <Grid.RenderTransform><ScaleTransform x:Name="Zoom"/></Grid.RenderTransform>
+            <Border Margin="18,14,18,22" Background="#D8DFE8FF" CornerRadius="29" CacheMode="BitmapCache">
+                <Border.Effect><DropShadowEffect BlurRadius="27" ShadowDepth="5" Opacity=".29" Direction="270" Color="#0C224F"/></Border.Effect>
+            </Border>
+            <Border Margin="18,14,18,22" BorderBrush="#FAFFFFFF" BorderThickness="1.4" CornerRadius="29" Padding="14,9,14,9">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint=".04,0" EndPoint=".86,1">
+                        <GradientStop Color="#DCE3F4FF" Offset="0"/>
+                        <GradientStop Color="#EEFDFAFF" Offset=".49"/>
+                        <GradientStop Color="#D6ECF0FF" Offset="1"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Grid x:Name="Browser">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="45"/>
+                        <RowDefinition Height="45"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid Margin="4,0,4,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="35"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="Brand" Width="27" Height="27" HorizontalAlignment="Left"/>
+                        <Button x:Name="Back" Style="{StaticResource Circle}" HorizontalAlignment="Left" Visibility="Collapsed" AutomationProperties.Name="返回" ToolTip="返回上一级">
+                            <Path Style="{StaticResource Glyph}" Data="M10 2L3 9L10 16" Width="13" Height="13"/>
+                        </Button>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="Heading" Text="小桌面" FontSize="17" MaxWidth="168" Margin="3,0,10,0"
+                                       FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="Count" FontSize="12" Foreground="#586985" VerticalAlignment="Center" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Grid.Column="2">
+                            <Button x:Name="MoreActions" Margin="0,0,8,0" Style="{StaticResource Circle}" ToolTip="小桌面菜单" AutomationProperties.Name="小桌面菜单">
+                                <Path Style="{StaticResource Glyph}" Width="15" Height="4" StrokeThickness="2.5" Data="M2 9V9.2 M9 9V9.2 M16 9V9.2"/>
+                            </Button>
+                            <Button x:Name="Explorer" Style="{StaticResource Circle}" ToolTip="在文件资源管理器中打开" AutomationProperties.Name="在文件资源管理器中打开">
+                                <Path Style="{StaticResource Glyph}" Data="M18 10V16 Q18 18 16 18 H4 Q2 18 2 16 V4 Q2 2 4 2 H10 M13 1 H19 V7 M18 2 L10 10" Width="15" Height="15"/>
+                            </Button>
+                            <Button x:Name="Dismiss" Margin="8,0,0,0" Style="{StaticResource Circle}" AutomationProperties.Name="收起小桌面" ToolTip="收起小桌面 (Esc)">
+                                <Path Style="{StaticResource Glyph}" Width="11" Height="11" Data="M1 1L12 12 M1 12L12 1"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <Border Grid.Row="1" VerticalAlignment="Center" Height="35" CornerRadius="19" Background="#8FDCE4F2" Padding="3" Margin="3,0">
+                        <Grid>
+                        <Border x:Name="Pill" CornerRadius="16" HorizontalAlignment="Left" Background="White" IsHitTestVisible="False">
+                            <Border.Effect><DropShadowEffect BlurRadius="7" Opacity=".18" Color="#233A63" ShadowDepth="1" Direction="270"/></Border.Effect>
+                            <Border.RenderTransform><TranslateTransform x:Name="PillPosition"/></Border.RenderTransform>
+                        </Border>
+                        <UniformGrid Rows="1" x:Name="Categories">
+                            <RadioButton x:Name="All" Style="{StaticResource Category}" Content="全部" GroupName="Filter" IsChecked="True"/>
+                            <RadioButton x:Name="Folders" Style="{StaticResource Category}" Content="文件夹" GroupName="Filter"/>
+                            <RadioButton x:Name="Apps" Style="{StaticResource Category}" Content="应用" GroupName="Filter"/>
+                            <RadioButton x:Name="Files" Style="{StaticResource Category}" Content="文件" GroupName="Filter"/>
+                        </UniformGrid>
+                        </Grid>
+                    </Border>
+                    <ScrollViewer Grid.Row="2" x:Name="Scroller" Margin="0,5,0,3" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" PanningMode="VerticalOnly"
+                                  Background="Transparent" Focusable="False">
+                        <ScrollViewer.Template>
+                            <ControlTemplate TargetType="ScrollViewer">
+                                <Grid Background="Transparent" ClipToBounds="True">
+                                    <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Margin="0,0,7,0" CanContentScroll="False"/>
+                                    <ScrollBar x:Name="PART_VerticalScrollBar" Width="8" Orientation="Vertical" HorizontalAlignment="Right"
+                                               Style="{StaticResource SlimRail}" Margin="0,4,0,4"
+                                               Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                                               Value="{Binding VerticalOffset,RelativeSource={RelativeSource TemplatedParent},Mode=OneWay}"
+                                               Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+                                </Grid>
+                            </ControlTemplate>
+                        </ScrollViewer.Template>
+                        <Canvas x:Name="Tiles" ClipToBounds="True" Background="Transparent" VerticalAlignment="Top"/>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="2" x:Name="Blank" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Path Style="{StaticResource Glyph}" Stroke="#748BAC" Width="38" Height="34" HorizontalAlignment="Center" StrokeThickness="2"
+                              Data="M2 5Q2 3 4 3H9L12 6H21Q23 6 23 8V18Q23 20 21 20H4Q2 20 2 18Z M2 9H23"/>
+                        <TextBlock x:Name="Hint" Foreground="#52657D" Text="正在读取桌面…" TextAlignment="Center" Margin="0,12,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Canvas IsHitTestVisible="False" ClipToBounds="True">
+                <Image x:Name="DragIcon" Width="38" Height="38" Opacity=".8" Visibility="Collapsed"/>
+            </Canvas>
+            <Border x:Name="PromptLayer" Margin="18,14,18,22" Background="#4834486F" CornerRadius="29"
+                    Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+                <Border Background="#FCF9FBFF" Width="356" VerticalAlignment="Center" BorderThickness="1" BorderBrush="White" CornerRadius="24" Padding="21">
+                    <Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="5" Color="#0F265C" Opacity=".20" Direction="270"/></Border.Effect>
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,15">
+                            <Image x:Name="PromptImage" Width="29" Height="29" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="PromptTitle" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
+                        </DockPanel>
+                        <TextBlock x:Name="PromptText" TextWrapping="Wrap" Foreground="#435575" LineHeight="21"/>
+                        <Border x:Name="EditorBox" BorderBrush="#76A4F6" Background="White" BorderThickness="1.4" CornerRadius="11" Padding="10,7">
+                            <TextBox x:Name="Editor" BorderThickness="0" Background="Transparent" Foreground="#14223F" AutomationProperties.Name="名称"
+                                     CaretBrush="#1B62D4" MaxLength="255" FontSize="14" VerticalContentAlignment="Center" Height="22"/>
+                        </Border>
+                        <TextBlock x:Name="PromptError" Foreground="#B31E49" TextWrapping="Wrap" Margin="0,7,0,0" Visibility="Collapsed"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                            <Button x:Name="CancelEdit" Style="{StaticResource Push}" Content="取消" MinWidth="75" Height="34" Margin="0,0,8,0"/>
+                            <Button x:Name="ConfirmEdit" Style="{StaticResource Push}" Content="确定" MinWidth="75" Height="34" Foreground="White"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+            <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,37" Padding="14,8"
+                    Background="#F1202C46" Visibility="Collapsed" CornerRadius="17" IsHitTestVisible="False">
+                <TextBlock x:Name="Feedback" Foreground="White" TextWrapping="Wrap" MaxWidth="360"/>
+            </Border>
+        </Grid>
+    </Viewbox>
+</Window>

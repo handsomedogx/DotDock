@@ -1,0 +1,121 @@
+<ContextMenu x:Class="DotDock.Flyout" x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    FontFamily="Microsoft YaHei UI" FontSize="14" TextOptions.TextFormattingMode="Display"
+    HasDropShadow="False" Placement="MousePoint" StaysOpen="False">
+    <ContextMenu.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="UI/Controls.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="MenuItem">
+                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Height" Value="39"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="MenuItem">
+                            <Border x:Name="Hot" Background="Transparent" CornerRadius="12">
+                                <Grid Margin="9,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="26"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ContentPresenter ContentSource="Icon" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{TemplateBinding Header}" Margin="8,0,6,0" TextTrimming="CharacterEllipsis"
+                                               Grid.Column="1" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="Switch" Grid.Column="2" Style="{StaticResource Toggle}" IsHitTestVisible="False"
+                                              Focusable="False" IsTabStop="False" Visibility="Collapsed"
+                                              IsChecked="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}">
+                                        <CheckBox.LayoutTransform><ScaleTransform ScaleX=".82" ScaleY=".82"/></CheckBox.LayoutTransform>
+                                    </CheckBox>
+                                    <Path x:Name="Chevron" Grid.Column="2" Margin="6,0,4,0" Data="M1 1 L6 6 L1 11" Stroke="#6683A3"
+                                          StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsCheckable" Value="True">
+                                    <Setter TargetName="Switch" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="Tag" Value="detail">
+                                    <Setter TargetName="Chevron" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="IsHighlighted" Value="True">
+                                    <Setter TargetName="Hot" Property="Background" Value="#BBD9E9FF"/>
+                                    <Setter Property="Foreground" Value="#0755CB"/>
+                                </Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsHighlighted" Value="True"/>
+                                        <Condition Property="Tag" Value="danger"/>
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="Hot" Property="Background" Value="#FFDFE6"/>
+                                    <Setter Property="Foreground" Value="#D82D50"/>
+                                </MultiTrigger>
+                                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Separator">
+                            <Border Height="1" Margin="11,5" Background="#1F405675"/>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </ContextMenu.Resources>
+    <ContextMenu.Template>
+        <ControlTemplate TargetType="ContextMenu">
+            <Grid Width="264" Margin="0" x:Name="Sheet" RenderTransformOrigin=".5,.4">
+                <Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
+                <Border Margin="14,11,14,18" Background="#B8EAF1FF" CornerRadius="21">
+                    <Border.Effect><DropShadowEffect BlurRadius="24" Direction="270" ShadowDepth="5" Color="#14284E" Opacity=".32"/></Border.Effect>
+                </Border>
+                <Border Padding="6" Margin="14,11,14,18" CornerRadius="21" BorderBrush="#FCFFFFFF" BorderThickness="1.4">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint=".1,0" EndPoint=".75,1">
+                            <GradientStop Color="#E6E7F5FF" Offset="0"/>
+                            <GradientStop Color="#E6FBFCFF" Offset=".38"/>
+                            <GradientStop Color="#E8F2F3FF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <ItemsPresenter/>
+                </Border>
+            </Grid>
+        </ControlTemplate>
+    </ContextMenu.Template>
+    <MenuItem x:Name="OpenEntry" Header="打开" Height="43" FontWeight="SemiBold" Tag="detail">
+        <MenuItem.Icon><Image x:Name="EntryImage" Width="26" Height="26"/></MenuItem.Icon>
+    </MenuItem>
+    <MenuItem x:Name="RemoveEntry" Header="从 Dock 移除" Tag="danger">
+        <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M10 1 A9 9 0 1 1 9.99 1 Z M6 10 H14"/></MenuItem.Icon>
+    </MenuItem>
+    <MenuItem x:Name="Undo" Header="撤销移除">
+        <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M7 1 L1 7 L7 13 M2 7 H13 A6 6 0 1 1 13 19 H8"/></MenuItem.Icon>
+    </MenuItem>
+    <Separator x:Name="EditDivider"/>
+    <MenuItem x:Name="Settings" Header="DotDock 设置" Height="44" Tag="detail" FontWeight="SemiBold">
+        <MenuItem.Icon><Image x:Name="Brand" Width="26" Height="26"/></MenuItem.Icon>
+    </MenuItem>
+    <Separator/>
+    <MenuItem x:Name="Pin" Header="固定展开" IsCheckable="True" StaysOpenOnClick="True">
+        <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M12 2 L18 8 L14 9 L11 12 L11 16 L4 9 L8 9 L11 6 Z M7.5 12.5 L2 18"/></MenuItem.Icon>
+    </MenuItem>
+    <MenuItem x:Name="Desktop" Header="显示桌面图标" IsCheckable="True" StaysOpenOnClick="True">
+        <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M3 2 H17 Q19 2 19 4 V13 Q19 15 17 15 H3 Q1 15 1 13 V4 Q1 2 3 2Z M10 15 V19 M6 19 H14"/></MenuItem.Icon>
+    </MenuItem>
+    <MenuItem x:Name="Reset" Header="移回底部中央">
+        <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M3 18 H17 M10 2 V13 M5 8 L10 13 L15 8"/></MenuItem.Icon>
+    </MenuItem>
+    <Separator/>
+    <MenuItem x:Name="Quit" Header="退出 DotDock" Tag="danger">
+        <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M10 1 V9 M5 4 A8 8 0 1 0 15 4"/></MenuItem.Icon>
+    </MenuItem>
+</ContextMenu>

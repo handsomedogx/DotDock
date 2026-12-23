@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <!-- WPF reads its per-monitor DPI declaration from the manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('Art/DotDock.ico')">Art/DotDock.ico</ApplicationIcon>
+    <AssemblyName>DotDock</AssemblyName>
+    <StartupObject>DotDock.Program</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tools/**/*.cs" />
+    <InternalsVisibleTo Include="DotDock.Preview" />
+  </ItemGroup>
+</Project>
+
