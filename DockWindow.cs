@@ -44,6 +44,7 @@ internal sealed partial class DockWindow : Window
 {
     private readonly DockView view;
     private readonly DesktopShell shell;
+    internal Func<bool> ToggleIcons {get;init;}
     private readonly Preferences settings;
     private SettingsWindow? panel;
     private bool useLens, ready, pendingSettings;
@@ -70,6 +71,7 @@ internal sealed partial class DockWindow : Window
     public DockWindow(DesktopShell desktop, Preferences prefs)
     {
         shell = desktop;
+        ToggleIcons = shell.ToggleIcons;
         settings = prefs;
         view = new DockView(prefs.Entries);
         State.Options=prefs.Options.Normalized();
@@ -114,12 +116,13 @@ internal sealed partial class DockWindow : Window
             sheet.BeginAnimation(OpacityProperty,new DoubleAnimation(.28,1,TimeSpan.FromMilliseconds(125)));
         };
         flyout.Closed += (_,_) => State.MenuOpen = false;
+        flyout.Running.SubmenuOpened+=async (_,_)=>await ShowRunningApps();
+        flyout.Running.SubmenuClosed+=(_,_)=>runningRequest++;
         flyout.Settings.Click+=(_,_)=>Dispatcher.BeginInvoke(DispatcherPriority.Input,OpenSettings);
         flyout.OpenEntry.Click+=(_,_)=>{
             if(menuIndex<0 || menuIndex>=State.Items.Count) return;
             var entry=State.Items[menuIndex].Entry;
-            if(entry.Key=="desktop") ToggleDesktop();
-            else Launch(entry);
+            Launch(entry);
         };
         flyout.RemoveEntry.Click += (_,_) => State.Remove(menuIndex);
         flyout.Undo.Click += (_,_) => State.Undo();
@@ -341,7 +344,7 @@ internal sealed partial class DockWindow : Window
         }
     }
 
-    private void CompletePress(Point pos)
+    private void CompletePress(Point pos,bool control=false)
     {
         if (!tracking) return;
         if (State.Sorting)
@@ -355,15 +358,24 @@ internal sealed partial class DockWindow : Window
         if (dragged) Move(pressOrigin+(pos-pressPoint));
         EndDrag();
         if (dragged || pressed==Motion.None) return;
-        if (pressed == Motion.Core && (pos-pressPoint).Length <= 5*view.PixelScale) ToggleDesktopPanel();
+        if (pressed == Motion.Core && (pos-pressPoint).Length <= 5*view.PixelScale)
+        {
+            if(control) ToggleDesktopPanel();
+            else
+            {
+                DismissDesktop();
+                requireLeave=true;
+                State.Pulse(Motion.Core);
+                ToggleDesktop();
+            }
+        }
         else if (pressed == State.Hit(Local(pos)) && pressed is Motion.Prev or Motion.Next)
             State.Scroll(pressed==Motion.Prev ? -1 : 1);
         else if (pressed>=0 && pressed == State.Hit(Local(pos)))
         {
             State.Pulse(pressed);
             var entry=State.Items[pressed].Entry;
-            if (entry.Key=="desktop") ToggleDesktop();
-            else Launch(entry);
+            Launch(entry);
         }
     }
 
@@ -435,7 +447,7 @@ internal sealed partial class DockWindow : Window
 
     private void ToggleDesktop()
     {
-        if (!shell.ToggleIcons()) State.Notify("无法切换桌面图标");
+        if (!ToggleIcons()) State.Notify("无法切换桌面图标");
         else
         {
             State.IconsVisible = shell.IconsVisible;
@@ -511,7 +523,7 @@ internal sealed partial class DockWindow : Window
         {
             var tile=State.Items[index];
             flyout.OpenEntry.Header=State.Label(index);
-            flyout.EntryImage.Source=DockPainter.GetImage(tile,State.IconsVisible);
+            flyout.EntryImage.Source=DockPainter.GetImage(tile);
         }
         flyout.RemoveEntry.Visibility=index>=0 ? Visibility.Visible : Visibility.Collapsed;
         flyout.Undo.Visibility=State.CanUndo ? Visibility.Visible : Visibility.Collapsed;
@@ -540,7 +552,7 @@ internal sealed partial class DockWindow : Window
                 fullRateUntil=clock.Elapsed.TotalSeconds+.75;
                 break;
             case 0x202: // WM_LBUTTONUP
-                CompletePress(Placement.MousePoint(h,lParam));
+                CompletePress(Placement.MousePoint(h,lParam),control:(wParam & 8)!=0);
                 handled = true;
                 return 0;
             case 0x215 when tracking: // WM_CAPTURECHANGED

@@ -200,7 +200,7 @@ internal partial class SettingsWindow : Window
         AddToggle(Inputs,"锁定圆点位置",nameof(DockOptions.LockPosition),"防止误拖圆点，仍可调整图标顺序",null);
         AddToggle(Inputs,"拖出移除",nameof(DockOptions.AllowRemoval),"关闭后仍可从右键菜单移除图标",null);
         var triggers=new UniformGrid{Rows=1};
-        string[] actions=["悬停圆点","随 Dock 展开","仅单击"];
+        string[] actions=["悬停圆点","随 Dock 展开","Ctrl + 单击"];
         for(int i=0;i<actions.Length;i++)
         {
             var option=new RadioButton{Content=actions[i],GroupName="desktopMode",FontSize=12,Style=(Style)FindResource("Part")};

@@ -10,7 +10,7 @@ using FilePath = System.IO.Path;
 namespace DotDock;
 
 internal sealed record DockEntry(string? Key, string? Path, string? Alias = null, string? Artwork = null,
-    int Size = 100, bool Reflect = true)
+    int Size = 100, bool Reflect = true, string? AppId = null)
 {
     private static readonly Dictionary<string, string> BuiltIns = new()
     {
@@ -20,8 +20,7 @@ internal sealed record DockEntry(string? Key, string? Path, string? Alias = null
         ["music"] = "音乐",
         ["notes"] = "记事本",
         ["terminal"] = "终端",
-        ["settings"] = "系统设置",
-        ["desktop"] = "隐藏桌面图标"
+        ["settings"] = "系统设置"
     };
 
     private static readonly char[] InvalidChars = [.. FilePath.GetInvalidPathChars(), '"', '<', '>', '*', '?'];
@@ -86,6 +85,8 @@ internal sealed record DockEntry(string? Key, string? Path, string? Alias = null
             items.Add(entry with
             {
                 Path = path,
+                AppId = path!=null && entry.AppId is {Length:>0 and <=130} id && id.Contains('!') &&
+                    id.All(c=>char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or '!') ? id : null,
                 Alias = CleanAlias(entry.Alias),
                 Artwork = entry.Artwork is string art && CustomIcon.IsSupported(art) ? art : null,
                 Size = Math.Clamp(entry.Size, 70, 110)
@@ -126,9 +127,17 @@ internal sealed record DockEntry(string? Key, string? Path, string? Alias = null
     public bool Launch()
     {
         if (Key != null) return Path == null && DesktopShell.Launch(Key);
-        if (Path == null || Normalize(Path) is not string target || !FilePath.Exists(target)) return false;
+        if (Path == null || Normalize(Path) is not string target) return false;
         try
         {
+            if(AppId!=null)
+            {
+                var activate=new ProcessStartInfo(FilePath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"));
+                activate.ArgumentList.Add(@"shell:AppsFolder\"+AppId);
+                using var request=Process.Start(activate);
+                return request!=null;
+            }
+            if(!FilePath.Exists(target)) return false;
             var start = new ProcessStartInfo
             {
                 FileName = target,

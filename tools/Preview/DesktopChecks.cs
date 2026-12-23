@@ -149,7 +149,7 @@ internal static class DesktopChecks
                 await Task.Delay(200);
                 Require(mini.Scroller.VerticalOffset==0 && mini.FilteredCount==59,"all hover reset");
                 Click((Button)mini.TileAt(0).Children[1]);
-                Require(prefs.Entries?.Length==9,"add from desktop");
+                Require(prefs.Entries?.Length==8,"add from desktop");
                 var firstTile=mini.TileAt(0);
                 cursor=far;
                 await Until(()=>w.DesktopPanel==null,"dismiss on leave");

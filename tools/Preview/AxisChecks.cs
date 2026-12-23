@@ -98,7 +98,7 @@ internal static class AxisChecks
                 Check(SendMessageW(hwnd,0x84,0,Code(gap))==1,"gap hit");
                 Check(await DropProbe.DropAsync(gap,[Environment.ProcessPath!]),"vertical OLE gap drop");
                 await Task.Delay(490);
-                Check(s.Items.Count==9,"drop count");
+                Check(s.Items.Count==8,"drop count");
                 int index=s.Items.FindIndex(t=>t.Entry.Path!=null);
                 var first=s.Items[index];
                 SendMessageW(hwnd,0x201,1,Client(s.X+s.Slot(index),0));

@@ -82,7 +82,7 @@ internal partial class IconPanel : UserControl
         Revert.Click+=(_,_)=>{
             if(editing<0) return;
             var old=items[editing];
-            Replace(new DockEntry(old.Key,old.Path));
+            Replace(new DockEntry(old.Key,old.Path,AppId:old.AppId));
         };
     }
 
@@ -128,7 +128,7 @@ internal partial class IconPanel : UserControl
             LayoutTransform=new ScaleTransform(.8,.8)};
         string key=e.Key!;
         builtins[key]=check;
-        string label=key=="desktop"?"桌面图标开关":e.Label;
+        string label=e.Label;
         AutomationProperties.SetName(check,label);
         var box=new DockPanel{Margin=new Thickness(10,0,10,0)};
         DockPanel.SetDock(check,Dock.Right);
@@ -240,7 +240,7 @@ internal partial class IconPanel : UserControl
     {
         var key=(Id(e),e.Artwork);
         if(!images.TryGetValue(key,out var tile)) images[key]=tile=new Tile(e);
-        return DockPainter.GetImageAsync(tile,true);
+        return DockPainter.GetImageAsync(tile);
     }
 
     internal async void Edit(int index)
@@ -306,7 +306,7 @@ internal partial class IconPanel : UserControl
         if(duplicate>=0 && duplicate!=editing) { Notify("该目标已在 Dock 中"); return; }
         var old=items[editing];
         if(duplicate==editing) return;
-        Replace(old with {Key=null,Path=entry.Path});
+        Replace(old with {Key=null,Path=entry.Path,AppId=null});
     }
 
     internal void AddPaths(string[] paths)

@@ -137,10 +137,12 @@ internal sealed partial class Motion
     private bool Exists(DockEntry entry) => Items.Exists(t=>entry.Key!=null ? t.Entry.Key==entry.Key :
         string.Equals(t.Entry.Path,entry.Path,StringComparison.OrdinalIgnoreCase));
 
-    internal bool AddDesktopItem(string path)
+    internal bool AddDesktopItem(string path)=>
+        DockEntry.FromPaths([path]).FirstOrDefault() is DockEntry entry && PinEntry(entry);
+
+    internal bool PinEntry(DockEntry entry)
     {
-        if(Editing || DockEntry.FromPaths([path]).FirstOrDefault() is not DockEntry entry || Exists(entry))
-            return false;
+        if(Editing || Exists(entry)) return false;
         Items.Add(new Tile(entry){Arrived=elapsed});
         ShowIndex(Items.Count-1);
         Commit();

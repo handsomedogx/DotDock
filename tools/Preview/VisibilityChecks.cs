@@ -7,7 +7,7 @@ using Rectangle = System.Drawing.Rectangle;
 // create a window, read a real cursor position or inspect a foreground app.
 internal static class VisibilityChecks
 {
-    private static readonly DockEntry[] Nine = [.. DockEntry.Defaults(), new(null, @"C:\Demo\extra.lnk")];
+    private static readonly DockEntry[] Nine = [.. DockEntry.Defaults(), new(null, @"C:\Demo\extra.lnk"), new(null, @"C:\Demo\other.lnk")];
 
     public static void Run()
     {

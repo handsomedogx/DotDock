@@ -92,10 +92,18 @@ internal static class WindowChecks
             Background = new SolidColorBrush(Color.FromRgb(20,44,82)), WindowStyle=WindowStyle.None,
             ResizeMode=ResizeMode.NoResize, Left=SystemParameters.WorkArea.Width/2-340,Top=SystemParameters.WorkArea.Bottom-168 };
         board.Show();
-        var prefs = new Preferences();
+        var prefs = new Preferences { Entries=[..DockEntry.Defaults(),new(null,@"C:\Demo\extra.lnk")] };
+        int toggles=0;
+        var sampleApp=new DockEntry(null,Environment.ProcessPath!,"Test running app");
+        DockEntry[] Scan()
+        {
+            var apps=RunningApps.Read();
+            Console.WriteLine($"Detected {apps.Length} running applications.");
+            return [sampleApp,..apps];
+        }
         var away=new Point(-9999,-9999);
         var cursor=away;
-        var w = new DockWindow(shell,prefs){ReadCursor=()=>cursor,DesktopRoot=System.IO.Path.GetFullPath("Art"),DetectFullscreen=(_,_)=>false};
+        var w = new DockWindow(shell,prefs){ReadCursor=()=>cursor,ReadRunningApps=Scan,ToggleIcons=()=>++toggles>0,DesktopRoot=System.IO.Path.GetFullPath("Art"),DetectFullscreen=(_,_)=>false};
         app.MainWindow = w;
         var init = shell.IconsVisible;
         bool testingQuit=false;
@@ -113,21 +121,21 @@ internal static class WindowChecks
                 Check(GetForegroundWindow()!=hwnd,"Unexpected activation");
                 Check(Hit(0,0)==1 && Hit(0,132)==-1,"HTCLIENT / HTTRANSPARENT");
                 var where = ((int)Math.Round(Motion.Cy*surface.PixelScale)<<16) | (int)Math.Round(Motion.Cx*surface.PixelScale);
-                void Click()
+                void Click(int modifiers=0)
                 {
                     SendMessageW(hwnd,0x201,1,where);
-                    SendMessageW(hwnd,0x202,0,where);
+                    SendMessageW(hwnd,0x202,modifiers,where);
                 }
                 cursor=c;
                 Click();
                 Check(!surface.State.Pinned,"a click must not pin");
-                Check(w.DesktopPanel!=null,"click opens immediately");
                 await Task.Delay(580);
-                Check(w.DesktopPanel!=null,"click keeps the mini desktop open at the orb");
+                Check(toggles==1 && w.DesktopPanel==null,"single click toggles icons without opening panel");
+                Click(8);
+                Check(w.DesktopPanel!=null && toggles==1,"Ctrl+click opens mini desktop");
                 Click();
-                Check(w.DesktopPanel==null,"second click closes mini desktop");
                 await Task.Delay(700);
-                Check(w.DesktopPanel==null && surface.State.Open==0,"stationary pointer must not reopen the desk");
+                Check(toggles==2 && w.DesktopPanel==null,"click dismisses panel and toggles icons once");
                 cursor=away;
                 void TogglePin()=>w.Menu.Pin.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
                 TogglePin();
@@ -167,6 +175,7 @@ internal static class WindowChecks
                 SendMessageW(hwnd,0x201,1,where);
                 SendMessageW(hwnd,0x200,1,drag);
                 SendMessageW(hwnd,0x202,0,drag);
+                Check(toggles==2,"drag must not toggle icons");
                 Check(prefs.X == (int)c.X + 45 && prefs.Y == (int)c.Y - 50 && !surface.State.Pinned, "drag");
                 Console.WriteLine("Drag released and stored at expected position.");
                 w.Recenter();
@@ -180,6 +189,28 @@ internal static class WindowChecks
                 enc.Frames.Add(BitmapFrame.Create(preview));
                 System.IO.Directory.CreateDirectory("artifacts");
                 using (var stream = System.IO.File.Create("artifacts/menu.png")) enc.Save(stream);
+                var running=w.Menu.Running;
+                running.IsSubmenuOpen=true;
+                for(int i=0;i<100 && running.Items[0] is System.Windows.Controls.MenuItem {Icon:null};i++) await Task.Delay(50);
+                await Task.Delay(500);
+                var row=(System.Windows.Controls.MenuItem)running.Items[0];
+                Check(row.IsVisible && row.ActualWidth>100 && row.Icon is System.Windows.Controls.Image {Source:not null},
+                    "running app icon and submenu: "+row.Header);
+                var popup=(System.Windows.Controls.Primitives.Popup)running.Template.FindName("PART_Popup",running);
+                var child=(FrameworkElement)popup.Child;
+                var shot=new RenderTargetBitmap((int)child.ActualWidth,(int)child.ActualHeight,96,96,PixelFormats.Pbgra32);
+                shot.Render(child);
+                var png=new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(shot));
+                using(var stream=System.IO.File.Create("artifacts/running.png")) png.Save(stream);
+                row.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+                Check(!row.IsEnabled && prefs.Entries![^1]==sampleApp,"pin and persist running app");
+                running.IsSubmenuOpen=false;
+                running.IsSubmenuOpen=true;
+                for(int i=0;i<100 && running.Items[0] is System.Windows.Controls.MenuItem {Icon:null};i++) await Task.Delay(50);
+                Check(running.Items[0] is System.Windows.Controls.MenuItem {IsEnabled:false,Icon:not null},"already pinned");
+                running.IsSubmenuOpen=false;
+                surface.State.Remove(surface.State.Items.Count-1);
                 w.Menu.IsOpen=false;
                 Console.WriteLine("Context menu opened. Motion enabled: "+!surface.State.Reduced);
                 await Task.Delay(220);

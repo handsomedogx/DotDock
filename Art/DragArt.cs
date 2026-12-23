@@ -56,18 +56,17 @@ internal sealed partial class DockPainter
         }
     }
 
-    public static ImageSource? GetImage(Tile tile,bool? visible)
+    public static ImageSource? GetImage(Tile tile)
     {
         if(tile.Icon==null && !BuiltIn(tile)) _=RequestImage(tile);
         if(!BuiltIn(tile)) return tile.Icon;
-        string key=tile.Entry.Key!;
-        return DockIcons.Get(key=="desktop" && visible==false ? "hidden" : key);
+        return DockIcons.Get(tile.Entry.Key!);
     }
 
-    public static async Task<ImageSource> GetImageAsync(Tile tile,bool? visible)
+    public static async Task<ImageSource> GetImageAsync(Tile tile)
     {
         await RequestImage(tile);
-        return GetImage(tile,visible) ?? ShellIcons.Placeholder(tile.Entry.Path??"");
+        return GetImage(tile) ?? ShellIcons.Placeholder(tile.Entry.Path??"");
     }
 
     public static void PrepareVisible(Motion state)
@@ -76,10 +75,10 @@ internal sealed partial class DockPainter
         for(int i=state.First;i<end;i++) _=RequestImage(state.Items[i]);
     }
 
-    private void DrawTile(DrawingContext dc,Tile t,Rect area,bool? visible,double degrees,DockOptions? options=null,
+    private void DrawTile(DrawingContext dc,Tile t,Rect area,double degrees,DockOptions? options=null,
                           bool vertical=false,double reflectionRoom=double.PositiveInfinity)
     {
-        var image=GetImage(t,visible);
+        var image=GetImage(t);
         if(image==null) return;
         if(vertical)
         {
@@ -157,7 +156,7 @@ internal sealed partial class DockPainter
         double k=Motion.Smooth(0,.84,p);
         area.Inflate((1-r)*k,(1-r)*k);
         dc.PushOpacity(1-k);
-        DrawTile(dc,s.RemovedTile!,area,s.IconsVisible,15*k,vertical:s.Vertical);
+        DrawTile(dc,s.RemovedTile!,area,15*k,vertical:s.Vertical);
         dc.Pop();
     }
 
@@ -190,7 +189,7 @@ internal sealed partial class DockPainter
         dc.DrawEllipse(s.Removing?Coral:Aqua,null,p,d*.96,d*.9);
         dc.PushTransform(new RotateTransform(s.Tilt,p.X,p.Y));
         if(builtIn) dc.DrawRoundedRectangle(null,s.Removing?Warning:Outline,Rect.Inflate(box,1.7,1.7),d*.27,d*.27);
-        DrawTile(dc,tile,box,s.IconsVisible,0);
+        DrawTile(dc,tile,box,0);
         var badge=new Point(box.Right-3,box.Top+3);
         dc.DrawEllipse(s.Removing?Danger:Add,LabelEdge,badge,10,10);
         dc.DrawLine(FineWhite,badge-new Vector(4,0),badge+new Vector(4,0));

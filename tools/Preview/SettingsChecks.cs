@@ -146,9 +146,9 @@ internal static class SettingsChecks
                 editor.Builtin("web").IsChecked=false;
                 await Task.Delay(520);
                 Capture(panel,"builtins");
-                Check(editor.Entries.Length==6 && w.Surface.State.Items.Count==8,"draft isolation");
+                Check(editor.Entries.Length==5 && w.Surface.State.Items.Count==7,"draft isolation");
                 Click(editor.AddAll);
-                Check(editor.Entries.Length==8,"restore all");
+                Check(editor.Entries.Length==7,"restore all");
                 Click(editor.BuiltinBack);
                 editor.Edit(0);
                 editor.AliasInput.Text="我的文件";
@@ -159,7 +159,7 @@ internal static class SettingsChecks
                 Check(editor.Entries[0] is {Alias:"我的文件",Size:105,Reflect:false,Artwork:not null},"custom artwork");
                 Capture(panel,"icon-detail");
                 Click(editor.Remove);
-                Check(editor.Entries.Length==7,"remove in settings");
+                Check(editor.Entries.Length==6,"remove in settings");
                 Click(editor.Undo);
                 Check(editor.Entries[0].Alias=="我的文件","undo in settings");
                 panel.LookTab.IsChecked=true;
@@ -192,12 +192,12 @@ internal static class SettingsChecks
                 panel.IconsTab.IsChecked=true;
                 editor=panel.Icons;
                 editor.AddPaths([Path.GetFullPath("README.md"),AppContext.BaseDirectory]);
-                editor.Edit(8);
+                editor.Edit(7);
                 editor.AliasInput.Text="项目手册";
                 editor.ItemSize.Value=90;
                 await editor.SetImage(Path.GetFullPath("Art/DotDock.ico"));
                 Click(editor.DetailBack);
-                editor.Move(8,-1);
+                editor.Move(7,-1);
                 Click(editor.BuiltinButton);
                 editor.Builtin("web").IsChecked=false;
                 panel.Toggle("Reflections").IsChecked=true;
@@ -207,15 +207,15 @@ internal static class SettingsChecks
                 Check(w.Panel==null && prefs.Options is {DockScale:120,Palette:2,Orbit:false} && !prefs.Refraction,"save");
                 var copy=JsonSerializer.Deserialize<Preferences>(JsonSerializer.Serialize(prefs))!;
                 Check(copy.Options==prefs.Options,"roundtrip");
-                Check(copy.Entries is {Length:9} && copy.Entries[6] is {Alias:"项目手册",Size:90,Artwork:not null} &&
-                    w.Surface.State.Items[6].Entry==copy.Entries[6] && copy.Options.Reflections && copy.Options.GlassOpacity==0,"saved icon list");
+                Check(copy.Entries is {Length:8} && copy.Entries[5] is {Alias:"项目手册",Size:90,Artwork:not null} &&
+                    w.Surface.State.Items[5].Entry==copy.Entries[5] && copy.Options.Reflections && copy.Options.GlassOpacity==0,"saved icon list");
                 panel=await OpenPanel();
                 Check(panel.Draft==copy.Options,"reopen");
-                Check(panel.Icons.Entries[6].Label=="项目手册","icon roundtrip");
+                Check(panel.Icons.Entries[5].Label=="项目手册","icon roundtrip");
                 Click(panel.Reset);
                 Click(panel.Save);
                 Check(prefs.Options==new DockOptions() && prefs.Refraction,"reset");
-                Check(prefs.Entries!.Length==9 && prefs.Entries[6].Label=="项目手册","reset preserves icons");
+                Check(prefs.Entries!.Length==8 && prefs.Entries[5].Label=="项目手册","reset preserves icons");
                 w.Surface.State.Pinned=true;
                 await Task.Delay(650);
                 Right(-124);

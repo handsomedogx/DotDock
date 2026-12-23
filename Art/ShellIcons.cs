@@ -170,6 +170,33 @@ internal static class ShellIcons
         }
     }
 
+    internal static async Task<HashSet<string>> ShortcutTargetsAsync(IEnumerable<DockEntry> entries)
+    {
+        var targets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var dispatcher=await Worker.Value.ConfigureAwait(false);
+        await dispatcher.InvokeAsync(()=>{
+            var buffer=new StringBuilder(32768);
+            foreach(var entry in entries)
+            {
+                if(entry.Path is not string path || !path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    if(LocalAttributes(path)==null) continue;
+                    var link=(IShellLinkW)new ShellLink();
+                    try
+                    {
+                        ((IPersistFile)link).Load(path,0x40);
+                        if(link.GetPath(buffer.Clear(),buffer.Capacity,0,4)==0)
+                            targets.Add(Environment.ExpandEnvironmentVariables(buffer.ToString()));
+                    }
+                    finally { Marshal.ReleaseComObject(link); }
+                }
+                catch(Exception e) when(e is not OutOfMemoryException) { /* Ignore broken shortcuts. */ }
+            }
+        },DispatcherPriority.Background).Task.ConfigureAwait(false);
+        return targets;
+    }
+
     private static BitmapSource? Shortcut(string path, Batch? batch)
     {
         // Read only the shell's stored metadata. Never Resolve a link or ask its

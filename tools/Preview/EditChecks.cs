@@ -9,7 +9,9 @@ internal static partial class Preview
     private static void EditChecks()
     {
         void Test(bool valid,string part) { if(!valid) throw new Exception(part); }
-        var s=new Motion {Pinned=true};
+        var defaults=DockEntry.Defaults();
+        Test(defaults.Length==7 && DockEntry.Restore([defaults[0],new("desktop",null),..defaults.Skip(1)]).SequenceEqual(defaults),"remove legacy desktop switch");
+        var s=new Motion([..defaults,new(null,@"C:\Demo\extra.lnk")]) {Pinned=true};
         var p=new Point(0,0);
         void Run(int n) { for(int i=0;i<n;i++) s.Step(.016,p); }
         Run(50);
@@ -64,7 +66,7 @@ internal static partial class Preview
         s.DropFiles();
         s.AdoptLayout([..s.Items.Select(t=>t.Entry),..DockEntry.Defaults()]);
         Run(40);
-        Test(s.Items.Count==11 && s.Items[0].Entry==paths[0],"refill");
+        Test(s.Items.Count==10 && s.Items[0].Entry==paths[0],"refill");
         foreach (int n in Enumerable.Range(0,19))
         {
             var entries=DockEntry.FromPaths(Enumerable.Range(0,n).Select(i=>@"D:\folder\"+i));

@@ -108,7 +108,7 @@ internal sealed partial class DockPainter
                 double a = Sign(tile.X)*9*(1-k)+Clamp(tile.Velocity*.006,-5,5);
                 if(state.Fan) a=state.CornerSign.X*state.CornerSign.Y*(k-1)*22+Clamp(tile.Velocity*.004,-4,4);
                 if (state.Arrival(i)<1) DrawImpact(dc,area,state.Arrival(i),false);
-                DrawTile(dc,tile,area,state.IconsVisible,a,state.Options,state.Vertical,
+                DrawTile(dc,tile,area,a,state.Options,state.Vertical,
                     state.Vertical ? ReflectionRoom(state,i,area) : state.Fan?FanReflectionRoom(state,i,area):double.PositiveInfinity);
                 dc.Pop();
             }
@@ -131,7 +131,7 @@ internal sealed partial class DockPainter
                 double bottom=icon.Bottom-state.Y+state.Options.ReflectionGap+icon.Height*state.Options.ReflectionLength*.01;
                 distance=Clamp(bottom+17,distance,Cy-18);
             }
-            string text=state.Fan && index==Core ? "小桌面":state.Label(index);
+            string text=state.Label(index);
             PaintLabel(dc,state,text,dpi,index==Core ? 0 : state.Slot(index),state.LabelFade,distance);
         }
         if(state.Vertical) dc.Pop();

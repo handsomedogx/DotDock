@@ -235,9 +235,8 @@ internal sealed partial class Motion
 
     public string Label(int i)
     {
-        if(i==Core) return "单击打开小桌面"+
-            (Options.LockPosition?"  ·  位置已锁定":"  ·  拖动移位");
-        var entry=Items[i].Entry;
-        return entry.Key=="desktop" && entry.Alias==null && IconsVisible==false ? "显示桌面图标" : entry.Label;
+        if(i!=Core) return Items[i].Entry.Label;
+        string action=IconsVisible==false?"单击显示桌面图标":"单击隐藏桌面图标";
+        return Options.HoverDesktop || Options.OpenWithDock ? action : action+" · Ctrl+单击打开小桌面";
     }
 }

@@ -156,7 +156,7 @@ internal static partial class Preview
         Test(s.Open==0 && !s.Contains(new Point(-48,0)),"idle bounds");
         Run(40,new Point());
         Test(s.Open==1 && s.Hit(new Point())==Motion.Core,"open");
-        for (int i=0;i<8;i++)
+        for (int i=0;i<s.Items.Count;i++)
         {
             var p=new Point(s.Slot(i),0);
             Run(28,p);

@@ -25,6 +25,18 @@
                                     <ContentPresenter ContentSource="Icon" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                                     <TextBlock Text="{TemplateBinding Header}" Margin="8,0,6,0" TextTrimming="CharacterEllipsis"
                                                Grid.Column="1" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="#2268CC"
+                                               FontSize="12" VerticalAlignment="Center" Margin="3,0"/>
+                                    <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="2" AllowsTransparency="True"
+                                           IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                           PlacementTarget="{Binding ElementName=Hot}" Focusable="False">
+                                        <Border Width="278" Background="#FAF3F8FF" BorderBrush="#CBD9EE" BorderThickness="1"
+                                                CornerRadius="18" Padding="6">
+                                            <ScrollViewer MaxHeight="390" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                            </ScrollViewer>
+                                        </Border>
+                                    </Popup>
                                     <CheckBox x:Name="Switch" Grid.Column="2" Style="{StaticResource Toggle}" IsHitTestVisible="False"
                                               Focusable="False" IsTabStop="False" Visibility="Collapsed"
                                               IsChecked="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}">
@@ -105,6 +117,10 @@
         <MenuItem.Icon><Image x:Name="Brand" Width="26" Height="26"/></MenuItem.Icon>
     </MenuItem>
     <Separator/>
+    <MenuItem x:Name="Running" Header="正在运行的应用" Tag="detail">
+        <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M2 2 H9 V9 H2 Z M13 2 H20 V9 H13 Z M2 13 H9 V20 H2 Z M16.5 13 V20 M13 16.5 H20"/></MenuItem.Icon>
+        <MenuItem Header="正在读取…" IsEnabled="False"/>
+    </MenuItem>
     <MenuItem x:Name="Pin" Header="固定展开" IsCheckable="True" StaysOpenOnClick="True">
         <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M12 2 L18 8 L14 9 L11 12 L11 16 L4 9 L8 9 L11 6 Z M7.5 12.5 L2 18"/></MenuItem.Icon>
     </MenuItem>

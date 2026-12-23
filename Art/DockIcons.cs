@@ -27,9 +27,7 @@ internal static class DockIcons
         ["music"] = Paint(Music),
         ["notes"] = Paint(Notes),
         ["terminal"] = Paint(Terminal),
-        ["settings"] = Paint(Settings),
-        ["desktop"] = Paint(dc => Desktop(dc, false)),
-        ["hidden"] = Paint(dc => Desktop(dc, true))
+        ["settings"] = Paint(Settings)
     };
 
     private static readonly Dictionary<string, BitmapSource> Tiles = new(StringComparer.Ordinal);
@@ -206,37 +204,6 @@ internal static class DockIcons
         dc.DrawEllipse(Gradient(32, 20, 32, 44, "#8893A1", "#FDFEFF"), null, center, 12.4, 12.4);
         dc.DrawEllipse(metal, null, center, 10.9, 10.9);
         dc.DrawEllipse(Gradient(32, 22, 32, 43, "#282F3F", "#657185"), Stroke(rim, 1.2), center, 8.7, 8.7);
-    }
-
-    private static void Desktop(DrawingContext dc, bool hidden)
-    {
-        dc.DrawGeometry(Gradient(16, 0, 46, 64, "#6ACFFF", "#616BFF", "#6942E8"), null, Tile);
-        dc.DrawGeometry(Glow(4, 58, 45, "#AEA15EFF", "#00BA50FF"), null, Tile);
-        var frame = new RectangleGeometry(new Rect(10, 14, 44, 31), 5, 5);
-        var stand = Geometry.Parse("M28 44 H36 L37.4 49 H40 Q42.5 49 42.5 51.5 H21.5 Q21.5 49 24 49 H26.6 Z");
-        Shadow(dc, stand, "#43162796", 1);
-        dc.DrawGeometry(Gradient(32, 44, 32, 51, "#C3CFF3", "#FBFCFF"), null, stand);
-        Shadow(dc, frame, "#43162796", 1.2);
-        dc.DrawGeometry(Gradient(32, 14, 32, 45, "#FFFFFF", "#E3ECFF"), null, frame);
-        var screen = new RectangleGeometry(new Rect(13, 17, 38, 24.5), 2.4, 2.4);
-        dc.DrawGeometry(Gradient(22, 16, 40, 42, "#131F77", "#4738BE"), null, screen);
-        if (hidden)
-        {
-            var eyelid = Geometry.Parse("M21 26 C25 33.5 39 33.5 43 26 M32 31.6 V35 M25 30 L23 33 M39 30 L41 33");
-            dc.DrawGeometry(null, Stroke(Solid("#F7FAFF"), 2.5), eyelid);
-        }
-        else
-        {
-            dc.PushClip(screen);
-            dc.DrawGeometry(Glow(32, 30, 18, "#B863DEFF", "#0073E1FF"), null, screen);
-            dc.DrawGeometry(Gradient(16, 38, 48, 32, "#669679F8", "#AD4BF3FF"), null,
-                Geometry.Parse("M12 34 C28 41 31 24 52 23 V43 H12 Z"));
-            dc.DrawGeometry(Gradient(16, 27, 48, 41, "#BDE1B1FF", "#8C373BFF"), null,
-                Geometry.Parse("M12 28 C27 27 32 40 52 35 V43 H12 Z"));
-            dc.DrawEllipse(Glow(30, 26, 8, "#FFFFFF", "#ADE9FF"), Stroke(Solid("#DDFFFFFF"), .8),
-                new Point(32, 29), 4.7, 4.7);
-            dc.Pop();
-        }
     }
 
     private static void Shadow(DrawingContext dc, Geometry shape, string color, double shift)
