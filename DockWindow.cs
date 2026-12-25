@@ -302,8 +302,12 @@ internal sealed partial class DockWindow : Window
         {
             if (now >= nextSample && !State.MenuOpen)
             {
-                if(State.Fan) lens.RequestFan(ToScreen(State.FanSample.X,State.FanSample.Y),view.PixelScale);
-                else lens.Request(ToScreen(State.SampleX,0),view.PixelScale,State.SampleWidth,State.Vertical);
+                // Each capture briefly excludes this HWND from screen output.
+                // Reuse the opening sample throughout hover, including gaps between icons.
+                bool refresh=nextSample==0 || (State.Pinned && !State.DesktopOpen &&
+                    !State.Editing && !tracking && !State.Contains(local,28));
+                if(State.Fan) lens.RequestFan(ToScreen(State.FanSample.X,State.FanSample.Y),view.PixelScale,refresh);
+                else lens.Request(ToScreen(State.SampleX,0),view.PixelScale,State.SampleWidth,State.Vertical,refresh);
                 nextSample = now+.1;
             }
         }

@@ -24,7 +24,7 @@ internal static partial class Preview
         }
         if (Array.IndexOf(args,"perf") >= 0) { FrameCheck.Run(); return; }
         if (Array.IndexOf(args,"desktop-perf") >= 0) { DesktopPerf.Run(Array.IndexOf(args,"orb")>=0); return; }
-        if (Array.IndexOf(args,"hover") >= 0) { WindowChecks.Hover(); return; }
+        if (Array.IndexOf(args,"hover") >= 0) { WindowChecks.Hover(Array.IndexOf(args,"lens")>=0); return; }
         if (Array.IndexOf(args,"window") >= 0) { WindowChecks.Run(); return; }
         if (Array.IndexOf(args,"startup") >= 0) { SettingsChecks.Startup(); return; }
         if (Array.IndexOf(args,"settings") >= 0) { SettingsChecks.Run(); return; }

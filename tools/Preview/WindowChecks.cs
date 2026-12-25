@@ -13,12 +13,12 @@ internal static class WindowChecks
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern nint SendMessageW(nint hwnd, int msg, nint wParam, nint lParam);
     [DllImport("user32.dll")] private static extern bool GetWindowDisplayAffinity(nint hwnd, out uint affinity);
-    public static void Hover()
+    public static void Hover(bool lens)
     {
         var app=new Application {ShutdownMode=ShutdownMode.OnMainWindowClose};
         using var shell=new DesktopShell();
         var work=System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
-        var prefs=new Preferences {X=work.Left+work.Width/2,Y=work.Top+work.Height/2,Refraction=false};
+        var prefs=new Preferences {X=work.Left+work.Width/2,Y=work.Top+work.Height/2,Refraction=lens};
         var board=new Window {Width=700, Height=200, ShowActivated=false, Topmost=true, ShowInTaskbar=false,
             Background=Brushes.Magenta, WindowStyle=WindowStyle.None, ResizeMode=ResizeMode.NoResize,
             WindowStartupLocation=WindowStartupLocation.CenterScreen};
@@ -45,7 +45,7 @@ internal static class WindowChecks
                         frames++;
                         if(!w.IsVisible || s.Open!=1 || s.Hover!=index ||
                             Math.Abs(s.IconRect(0).Width-width)>.05 ||
-                            view.Glass.Image!=null ||
+                            (view.Glass.Image!=null)!=(lens && w.CanRefract) ||
                             !GetWindowDisplayAffinity(hwnd,out uint affinity) || affinity!=0) failures++;
                     }
                     CompositionTarget.Rendering+=Inspect;
@@ -156,7 +156,14 @@ internal static class WindowChecks
                     Check(((buf[0]>>16)&255) < 55 && ((buf[0]>>8)&255) < 77 && (buf[0]&255) < 120, "feedback detected");
                 }
                 cursor=new Point(c.X+surface.State.Slot(5)*surface.PixelScale,c.Y);
-                await Task.Delay(150);
+                await Task.Delay(350);
+                int BackgroundRed()
+                {
+                    int[] pixel=new int[1];
+                    surface.Glass.Image!.CopyPixels(new Int32Rect(296,43,1,1),pixel,4,0);
+                    return (pixel[0]>>16)&255;
+                }
+                board.Background=Brushes.Red;
                 int visibleSamples=0;
                 for(int i=0;i<20;i++)
                 {
@@ -164,8 +171,11 @@ internal static class WindowChecks
                     Check(surface.State.Open==1 && surface.State.Hover==5,"unstable stationary hover");
                     if(GetWindowDisplayAffinity(hwnd,out affinity) && affinity==0) visibleSamples++;
                 }
-                Check(visibleSamples>=15,"capture exclusion persisted during hover");
+                Check(visibleSamples==20,"capture exclusion during hover");
+                if(w.CanRefract) Check(BackgroundRed()<55,"background resampled during hover");
                 cursor=away;
+                await Task.Delay(550);
+                if(w.CanRefract) Check(BackgroundRed()>150,"pinned background did not refresh after leave");
                 TogglePin();
                 Check(!surface.State.Pinned,"Unpin menu");
                 await Task.Delay(680);

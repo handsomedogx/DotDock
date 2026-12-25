@@ -39,20 +39,20 @@ internal sealed class GlassWorker : IDisposable
 
     public bool Active => desired != null;
 
-    public void Request(Point sampleCenter, double scale, double sampleWidth, bool vertical = false)
+    public void Request(Point sampleCenter, double scale, double sampleWidth, bool vertical, bool refresh)
     {
         int width = (int)Math.Round(sampleWidth * scale), height = (int)Math.Round(Glass.Height * scale);
         if (vertical) (width, height) = (height, width);
-        Queue(sampleCenter, width, height, vertical ? Layout.Vertical : Layout.Horizontal);
+        Queue(sampleCenter, width, height, vertical ? Layout.Vertical : Layout.Horizontal, refresh);
     }
 
-    public void RequestFan(Point center, double scale)
+    public void RequestFan(Point center, double scale, bool refresh)
     {
         int side = (int)Math.Round(Glass.FanSpan * scale);
-        Queue(center, side, side, Layout.Fan);
+        Queue(center, side, side, Layout.Fan, refresh);
     }
 
-    private void Queue(Point sampleCenter, int width, int height, Layout layout)
+    private void Queue(Point sampleCenter, int width, int height, Layout layout, bool refresh)
     {
         if (width <= 0 || height <= 0 || (long)width * height > int.MaxValue / sizeof(int))
         {
@@ -66,6 +66,7 @@ internal sealed class GlassWorker : IDisposable
             if (closed) return;
             if (desired is not { } current || current.Bounds != bounds || current.Layout != layout)
                 desired = new Sample(bounds, layout);
+            else if (!refresh) return;
             if (busy == desired) return;
             pending = true;
             Monitor.Pulse(gate);
