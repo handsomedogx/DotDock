@@ -83,10 +83,15 @@ internal sealed partial class Motion
         foreach(var t in Items) t.Focus=0;
     }
 
+    // Start the panel about 200 ms into either unfolding animation at 1x.
+    // A pearl passing under the pointer on the way back must not reopen it.
+    public bool DesktopReady=>wantOpen && !suppress && Open>=(Fan?.32:.42);
+
     public bool OverCore(Point p)
     {
         double r=Fan?26:19;
-        return Open>=.99 && (p-new Point(X,Y)).LengthSquared<=r*r;
+        return DesktopReady && (p-new Point(X,Y)).LengthSquared<=r*r &&
+            (p-new Point(ExpandedCoreX,0)).LengthSquared<=r*r;
     }
 
     public void Pulse(int index)

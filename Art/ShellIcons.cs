@@ -103,9 +103,9 @@ internal static class ShellIcons
         return ready.Task;
     }
 
-    public static Task<ImageSource> LoadAsync(string path) => LoadAsync(path, null, null);
+    public static Task<ImageSource> LoadAsync(string path, string? appId = null) => LoadAsync(path, null, null, appId);
 
-    internal static async Task<ImageSource> LoadAsync(string path, bool? folder, Batch? batch)
+    internal static async Task<ImageSource> LoadAsync(string path, bool? folder, Batch? batch, string? appId = null)
     {
         try
         {
@@ -122,7 +122,8 @@ internal static class ShellIcons
                     return shared ?? Placeholder(path);
                 }
             }
-            var icon = await dispatcher.InvokeAsync(() => Load(path, batch)).Task.ConfigureAwait(false);
+            var icon = await dispatcher.InvokeAsync(() =>
+                (appId == null ? null : RegisteredIcon(appId, path)) ?? Load(path, batch)).Task.ConfigureAwait(false);
             if (icon != null) return icon;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -246,6 +247,47 @@ internal static class ShellIcons
         return small == null ? source : FromIcon(small.Handle);
     }
 
+    // Store app versions live in different directories. Use the same stable
+    // AppsFolder identity as Launch, even when the old executable is gone.
+    private static BitmapSource? RegisteredIcon(string appId, string path)
+    {
+        nint pidl = 0;
+        try
+        {
+            if (SHParseDisplayName(@"shell:AppsFolder\" + appId, 0, out pidl, 0, out _) < 0 || pidl == 0)
+                return null;
+            // Prefer the executable's full-colour icon over the theme-dependent
+            // Start glyph, which can be white on the light app menu.
+            if (PackageResource(pidl, path) is { } image) return image;
+            const uint flags = 0x4000 | 0x8; // SHGFI_SYSICONINDEX | SHGFI_PIDL
+            return SHGetFileInfoW(pidl, 0, out var info, Marshal.SizeOf<ShellFileInfo>(), flags) == 0
+                ? null : SystemIcon(info.Index);
+        }
+        finally { Marshal.FreeCoTaskMem(pidl); }
+    }
+
+    private static BitmapSource? PackageResource(nint pidl, string path)
+    {
+        const string parent = @"\WindowsApps\";
+        int start = path.IndexOf(parent, StringComparison.OrdinalIgnoreCase);
+        if (start < 0 || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
+        int end = path.IndexOf('\\', start + parent.Length);
+        if (end < 0 || PSGetPropertyKeyFromName("System.AppUserModel.PackageInstallPath", out var key) < 0 ||
+            SHCreateItemFromIDList(pidl, typeof(IShellItem2).GUID, out var item) < 0 || item == null) return null;
+        try
+        {
+            if (item.GetString(key, out var root) < 0 || string.IsNullOrEmpty(root)) return null;
+            string current = Path.Join(root, path.AsSpan(end + 1));
+            return LocalAttributes(current) == null ? null : Resource(current, 0);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The package may also have moved the executable within its directory.
+            return null;
+        }
+        finally { Marshal.ReleaseComObject(item); }
+    }
+
     private static BitmapSource? ByType(string extension, bool folder)
     {
         // Supply a fictitious filename with SHGFI_USEFILEATTRIBUTES. Shell thumbnails,
@@ -253,14 +295,18 @@ internal static class ShellIcons
         const uint flags = 0x4000 | 0x10; // SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES
         if (SHGetFileInfoW("item" + extension, folder ? FileAttributes.Directory : FileAttributes.Normal,
                 out var info, Marshal.SizeOf<ShellFileInfo>(), flags) == 0) return null;
+        return SystemIcon(info.Index);
+    }
 
+    private static BitmapSource? SystemIcon(int index)
+    {
         foreach (int size in new[] { 4, 2, 0 }) // SHIL_JUMBO, SHIL_EXTRALARGE, SHIL_LARGE
         {
             if (SHGetImageList(size, typeof(IImageList).GUID, out var list) < 0) continue;
             nint handle = 0;
             try
             {
-                if (list.GetIcon(info.Index, 1, out handle) < 0 || handle == 0) continue;
+                if (list.GetIcon(index, 1, out handle) < 0 || handle == 0) continue;
                 var source = FromIcon(handle);
                 // Older icon providers sometimes return a tiny glyph in one corner
                 // of a 256 px transparent tile. Ask for its native small size instead.
@@ -306,6 +352,30 @@ internal static class ShellIcons
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
     private class ShellLink { }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropertyKey { public Guid Format; public uint Id; }
+
+    [ComImport, Guid("7E9FB0D3-919F-4307-AB2E-9B1860310C93"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItem2
+    {
+        // IShellItem, followed by IShellItem2 through GetString.
+        void BindToHandler();
+        void GetParent();
+        void GetDisplayName();
+        void GetAttributes();
+        void Compare();
+        void GetPropertyStore();
+        void GetPropertyStoreWithCreateObject();
+        void GetPropertyStoreForKeys();
+        void GetPropertyDescriptionList();
+        void Update();
+        void GetProperty();
+        void GetCLSID();
+        void GetFileTime();
+        void GetInt32();
+        [PreserveSig] int GetString(in PropertyKey key, [MarshalAs(UnmanagedType.LPWStr)] out string? value);
+    }
+
     [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IShellLinkW
     {
@@ -350,6 +420,14 @@ internal static class ShellIcons
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern nint SHGetFileInfoW(string path, FileAttributes attributes, out ShellFileInfo info, int size, uint flags);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern nint SHGetFileInfoW(nint pidl, FileAttributes attributes, out ShellFileInfo info, int size, uint flags);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHParseDisplayName(string name, nint context, out nint pidl, uint flags, out uint attributes);
+    [DllImport("shell32.dll")]
+    private static extern int SHCreateItemFromIDList(nint pidl, in Guid iid, out IShellItem2? item);
+    [DllImport("propsys.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int PSGetPropertyKeyFromName(string name, out PropertyKey key);
     [DllImport("shell32.dll", ExactSpelling = true)]
     private static extern int SHGetImageList(int size, in Guid iid, out IImageList list);
     [DllImport("user32.dll")] private static extern bool DestroyIcon(nint handle);

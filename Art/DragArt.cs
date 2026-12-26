@@ -37,7 +37,7 @@ internal sealed partial class DockPainter
         {
             ImageSource? image=null;
             if(!string.IsNullOrWhiteSpace(entry.Artwork)) image=await CustomIcon.LoadAsync(entry.Artwork);
-            if(image==null && entry.Path is string path) image=await ShellIcons.LoadAsync(path);
+            if(image==null && entry.Path is string path) image=await ShellIcons.LoadAsync(path,entry.AppId);
             if(ReferenceEquals(tile.Entry,entry)) tile.Icon=image ?? UseBuiltIn;
         }
         finally { lock(IconLoads) IconLoads.Remove(tile); }

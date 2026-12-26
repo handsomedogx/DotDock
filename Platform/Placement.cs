@@ -101,9 +101,12 @@ internal static class Placement
         SetWindowPos(hwnd,-1,work.Left+(work.Width-w)/2,work.Top+(work.Height-h)/2,w,h,0x10);
     }
 
-    public static Rect PlaceDesktop(nint hwnd,System.Drawing.Rectangle work,Point origin,bool sideways,bool positive,double gap)
+    public static (Rect Frame,Rect Bounds,Point WindowOrigin) PlaceDesktop(nint hwnd,System.Drawing.Rectangle work,
+        Point origin,Point anchor,Motion state,double pixelScale,double dpi)
     {
-        double dpi=Max(.5,GetDpiForWindow(hwnd)/96d);
+        bool sideways=state.Vertical || state.Fan;
+        bool positive=state.Fan ? state.CornerSign.X>0 : state.Flip;
+        double gap=(state.Fan?state.TargetRadius+53:53)*pixelScale;
         double scale=Min(dpi,Min(work.Width/512d,work.Height/435d));
         double front=sideways?work.Right-origin.X:work.Bottom-origin.Y;
         double back=sideways?origin.X-work.Left:origin.Y-work.Top;
@@ -117,8 +120,14 @@ internal static class Placement
         double y=sideways ? origin.Y-height/2d : (positive?origin.Y+gap-14*scale:origin.Y-gap-height+22*scale);
         int left=(int)Round(Clamp(x,work.Left,work.Right-width));
         int top=(int)Round(Clamp(y,work.Top,work.Bottom-height));
-        SetWindowPos(hwnd,-1,left,top,width,height,0x10);
-        return new Rect(left+15*scale,top+11*scale,width-30*scale,height-30*scale);
+        // The panel keeps its own hit area. The transparent window also covers
+        // the path of the pearl, including its shift near a screen edge.
+        var frame=new Rect(left,top,width,height);
+        var bounds=new Rect(left+15*scale,top+11*scale,width-30*scale,height-30*scale);
+        var host=Rect.Union(Rect.Union(frame,origin),anchor);
+        int x0=(int)Floor(host.Left),y0=(int)Floor(host.Top);
+        SetWindowPos(hwnd,-1,x0,y0,(int)Ceiling(host.Right)-x0,(int)Ceiling(host.Bottom)-y0,0x10);
+        return (frame,bounds,new Point(x0,y0));
     }
 
     // Compare the raw pointer-derived position before the orb's safety margins

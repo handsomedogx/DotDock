@@ -132,6 +132,9 @@
     <MenuItem x:Name="Open" Header="打开" FontWeight="SemiBold">
         <MenuItem.Icon><Path Data="M17 11V16Q17 18 15 18H4Q2 18 2 16V5Q2 3 4 3H9 M12 2H18V8 M8 12L18 2"/></MenuItem.Icon>
     </MenuItem>
+    <MenuItem x:Name="OpenChatGPT" Header="使用 ChatGPT 打开" Visibility="Collapsed">
+        <MenuItem.Icon><Path Data="M5 3H15Q19 3 19 7V12Q19 16 15 16H9L4 19V16Q1 15 1 12V7Q1 3 5 3Z M6 8H14 M6 11H11"/></MenuItem.Icon>
+    </MenuItem>
     <MenuItem x:Name="Pin" Header="添加到 Dock">
         <MenuItem.Icon><Path x:Name="PinIcon" Data="M10 1 A9 9 0 1 1 9.99 1Z M6 10H14 M10 6V14"/></MenuItem.Icon>
     </MenuItem>

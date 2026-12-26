@@ -41,7 +41,8 @@ internal static class OptionChecks
               old.Entries!.SequenceEqual(entries), "legacy preferences");
         Check(defaults is { OrbSize: 100, Magnification: 35, Speed: 100, OpenDelay: 0, CloseDelay: 230,
             Palette: 0, DockScale: 100, GlassOpacity: 100, Labels: true, Orbit: true, ReduceMotion: false,
-            AllowRemoval: true, LockPosition: false, IdleFps: 60 }, "default values");
+            AllowRemoval: true, LockPosition: false, IdleFps: 60,
+            DesktopList: false, DesktopCardSize: 1, DesktopListSize: 1 }, "default values");
         var partial = JsonSerializer.Deserialize<Preferences>("""{"Options":{"DockScale":75}}""")!;
         Check(partial.Options == (defaults with { DockScale = 75 }), "missing options use defaults");
 
@@ -49,7 +50,8 @@ internal static class OptionChecks
         {
             OrbSize = 130, Magnification = 0, Speed = 160, OpenDelay = 600, CloseDelay = 1500,
             Palette = 3, DockScale = 125, GlassOpacity = 30, Labels = false, Orbit = false,
-            ReduceMotion = true, AllowRemoval = false, LockPosition = true, IdleFps = 0
+            ReduceMotion = true, AllowRemoval = false, LockPosition = true, IdleFps = 0,
+            DesktopList = true, DesktopCardSize = 0, DesktopListSize = 2
         };
         old.Options = custom;
         var copy = JsonSerializer.Deserialize<Preferences>(JsonSerializer.Serialize(old))!;
@@ -60,12 +62,13 @@ internal static class OptionChecks
         var invalid = new DockOptions
         {
             OrbSize = 200, Magnification = -1, Speed = 0, OpenDelay = 800, CloseDelay = -8,
-            Palette = 4, DockScale = 300, GlassOpacity = -1, IdleFps = 72
+            Palette = 4, DockScale = 300, GlassOpacity = -1, IdleFps = 72,
+            DesktopCardSize = -1, DesktopListSize = 3
         };
         Check(invalid.Normalized() is { OrbSize: >= 70 and <= 130, Magnification: >= 0 and <= 50,
             Speed: >= 60 and <= 160, OpenDelay: >= 0 and <= 600, CloseDelay: >= 0 and <= 1500,
             Palette: >= 0 and <= 3, DockScale: >= 75 and <= 125, GlassOpacity: 0,
-            IdleFps: 60 }, "out-of-range values");
+            IdleFps: 60, DesktopCardSize: 1, DesktopListSize: 1 }, "out-of-range values");
     }
 
     private static void Timing()

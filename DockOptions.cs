@@ -24,6 +24,9 @@ internal sealed record DockOptions
     public bool HoverDesktop { get; init; } = true;
     public bool OpenWithDock { get; init; }
     public int DesktopDelay { get; init; }
+    public bool DesktopList { get; init; }
+    public int DesktopCardSize { get; init; } = 1;
+    public int DesktopListSize { get; init; } = 1;
     public bool FullscreenHide { get; init; } = true;
     public bool MaximizeHide { get; init; } = true;
     public bool Orbit { get; init; } = true;
@@ -37,6 +40,8 @@ internal sealed record DockOptions
         Palette = Math.Clamp(Palette,0,3),
         Direction = Direction is >=0 and <=2 ? Direction : 0,
         DesktopDelay = Math.Clamp(DesktopDelay,0,1200),
+        DesktopCardSize = DesktopCardSize is >=0 and <=2 ? DesktopCardSize : 1,
+        DesktopListSize = DesktopListSize is >=0 and <=2 ? DesktopListSize : 1,
         OrbSize = Math.Clamp(OrbSize,70,130),
         DockScale = Math.Clamp(DockScale,75,125),
         GlassOpacity = Math.Clamp(GlassOpacity,0,100),

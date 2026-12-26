@@ -74,7 +74,9 @@ internal static class SettingsChecks
         var app=new Application {ShutdownMode=ShutdownMode.OnMainWindowClose};
         using var shell=new DesktopShell();
         var prefs=new Preferences();
-        var w=new DockWindow(shell,prefs){DetectFullscreen=(_,_)=>false};
+        // Reset + save must never change the user's real Windows startup entry.
+        var w=new DockWindow(shell,prefs){DetectFullscreen=(_,_)=>false,
+            Startup=new StartupRegistration(@"Software\DotDock.Test."+Guid.NewGuid().ToString("N"))};
         app.MainWindow=w;
         app.DispatcherUnhandledException+=(_,args)=>{
             Console.WriteLine(args.Exception);
@@ -112,6 +114,21 @@ internal static class SettingsChecks
                 await Task.Delay(300);
                 Capture(panel,"desktop-settings");
                 Check(panel.DesktopMode(0).IsChecked==true && panel.Draft.DesktopDelay==0,"instant by default");
+                Check(panel.DesktopView(0).IsChecked==true && panel.CardSize(1).IsChecked==true &&
+                    panel.DesktopSample.Columns==5 && panel.CardSizes.IsVisible && !panel.ListSizes.IsVisible,"default card preview");
+                panel.CardSize(2).IsChecked=true;
+                Check(panel.DesktopSample.Columns==4,"large cards preview");
+                panel.DesktopView(1).IsChecked=true;
+                panel.ListSize(0).IsChecked=true;
+                panel.UpdateLayout();
+                Capture(panel,"desktop-list-settings");
+                Check(panel.DesktopSample.Columns==1 && !panel.CardSizes.IsVisible && panel.ListSizes.IsVisible &&
+                    w.Surface.State.Options is {DesktopList:true,DesktopCardSize:2,DesktopListSize:0} &&
+                    prefs.Options==new DockOptions(),"list preview without saving");
+                panel.DesktopView(0).IsChecked=true;
+                Check(panel.DesktopSample.Columns==4 && panel.CardSize(2).IsChecked==true,"remember card size");
+                panel.DesktopView(1).IsChecked=true;
+                Check(panel.ListSize(0).IsChecked==true,"remember list density");
                 panel.Toggle("ShowRunningApps").IsChecked=true;
                 Check(panel.Draft.ShowRunningApps && w.Surface.State.Options.ShowRunningApps,"running icons preview");
                 panel.Toggle("ShowRunningApps").IsChecked=false;
@@ -188,6 +205,11 @@ internal static class SettingsChecks
                 await Task.Delay(130);
                 Check(w.Panel==null && !w.Surface.State.Vertical && w.Surface.State.Options==new DockOptions() && w.Surface.State.Items[0].Entry.Alias==null,"revert");
                 panel=await OpenPanel();
+                panel.DesktopTab.IsChecked=true;
+                panel.CardSize(0).IsChecked=true;
+                panel.DesktopView(1).IsChecked=true;
+                panel.ListSize(2).IsChecked=true;
+                panel.LookTab.IsChecked=true;
                 panel.Range("DockScale").Value=120;
                 panel.ColorChoice(2).IsChecked=true;
                 panel.Toggle("Orbit").IsChecked=false;
@@ -207,7 +229,8 @@ internal static class SettingsChecks
                 panel.Range("GlassOpacity").Value=0;
                 Click(panel.Save);
                 await Task.Delay(250);
-                Check(w.Panel==null && prefs.Options is {DockScale:120,Palette:2,Orbit:false} && !prefs.Refraction,"save");
+                Check(w.Panel==null && prefs.Options is {DockScale:120,Palette:2,Orbit:false,
+                    DesktopList:true,DesktopCardSize:0,DesktopListSize:2} && !prefs.Refraction,"save");
                 var copy=JsonSerializer.Deserialize<Preferences>(JsonSerializer.Serialize(prefs))!;
                 Check(copy.Options==prefs.Options,"roundtrip");
                 Check(copy.Entries is {Length:8} && copy.Entries[5] is {Alias:"项目手册",Size:90,Artwork:not null} &&
@@ -215,7 +238,12 @@ internal static class SettingsChecks
                 panel=await OpenPanel();
                 Check(panel.Draft==copy.Options,"reopen");
                 Check(panel.Icons.Entries[5].Label=="项目手册","icon roundtrip");
+                panel.DesktopTab.IsChecked=true;
+                Check(panel.DesktopView(1).IsChecked==true && panel.ListSize(2).IsChecked==true &&
+                    panel.CardSize(0).IsChecked==true,"reopen both desktop sizes");
                 Click(panel.Reset);
+                Check(panel.DesktopView(0).IsChecked==true && panel.DesktopSample.Columns==5 &&
+                    panel.ListSize(1).IsChecked==true,"reset desktop preview");
                 Click(panel.Save);
                 Check(prefs.Options==new DockOptions() && prefs.Refraction,"reset");
                 Check(prefs.Entries!.Length==8 && prefs.Entries[5].Label=="项目手册","reset preserves icons");

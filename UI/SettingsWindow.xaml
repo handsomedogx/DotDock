@@ -45,7 +45,7 @@
                             <Path Style="{StaticResource Glyph}" Width="12" Height="12" StrokeThickness="1.7" Data="M2 2 L14 14 M2 14 L14 2"/>
                         </Button>
                     </Grid>
-                    <Grid Grid.Row="1">
+                    <Grid Grid.Row="1" x:Name="DockPreview">
                         <local:DemoSurface x:Name="Demo" Cursor="Hand" AutomationProperties.Name="圆点和 Dock 实时预览"/>
                         <Border Width="136" Height="32" Padding="2.5" Background="#69212C56" CornerRadius="18"
                                 Margin="0,0,0,11" BorderThickness=".8" BorderBrush="#70FFFFFF" VerticalAlignment="Bottom">
@@ -65,6 +65,28 @@
                             </UniformGrid>
                         </Border>
                     </Grid>
+                    <Border Grid.Row="1" x:Name="DesktopPreview" Visibility="Collapsed" BorderBrush="White"
+                            BorderThickness="1" CornerRadius="21" Padding="18,9">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#DDEFFF" Offset="0"/>
+                                <GradientStop Color="#FBFAFF" Offset=".52"/>
+                                <GradientStop Color="#E4E6FF" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="34"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="34"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel x:Name="DesktopViews"/>
+                            <UniformGrid x:Name="DesktopSample" Grid.Row="1" Width="438" VerticalAlignment="Center"
+                                         IsHitTestVisible="False" AutomationProperties.Name="小桌面示例"/>
+                            <StackPanel Grid.Row="2" x:Name="CardSizes"/>
+                            <StackPanel Grid.Row="2" x:Name="ListSizes" Visibility="Collapsed"/>
+                        </Grid>
+                    </Border>
                     <Border Grid.Row="2" Height="42" CornerRadius="23" Padding="3.5" Background="#E1E7F2">
                         <UniformGrid Rows="1">
                             <RadioButton Style="{StaticResource Part}" x:Name="LookTab" IsChecked="True" GroupName="category" AutomationProperties.Name="外观">

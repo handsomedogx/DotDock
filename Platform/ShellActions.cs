@@ -13,6 +13,32 @@ internal static class ShellActions
     private const uint FirstCommand = 1, LastCommand = 0x7fff;
     private const int DrawItem = 0x002b, MeasureItem = 0x002c, InitMenuPopup = 0x0117, MenuChar = 0x0120;
 
+    // OpenProjectInCodex is the Directory verb registered by the ChatGPT MSIX.
+    private static readonly Guid ChatGptProjectCommand = new("D28D30E7-17F3-41D9-93F0-9BAE6DC4884B");
+    private static readonly Guid ShellItemArray = new("B63EA76D-1F85-456F-A19C-48159EFA858B");
+
+    public static bool OpenInChatGPT(string folder) => InShell(folder, () =>
+    {
+        if (!Directory.Exists(folder)) return false;
+        IShellItem? item = null;
+        nint selection = 0;
+        IExplorerCommand? command = null;
+        try
+        {
+            if (SHCreateItemFromParsingName(folder, 0, typeof(IShellItem).GUID, out item) < 0 || item == null ||
+                SHCreateShellItemArrayFromShellItem(item, ShellItemArray, out selection) < 0 || selection == 0)
+                return false;
+            command = (IExplorerCommand?)Activator.CreateInstance(Type.GetTypeFromCLSID(ChatGptProjectCommand)!);
+            return command?.Invoke(selection, 0) == 0;
+        }
+        finally
+        {
+            if (command != null) Marshal.ReleaseComObject(command);
+            if (selection != 0) Marshal.Release(selection);
+            if (item != null) Marshal.ReleaseComObject(item);
+        }
+    });
+
     public static bool Reveal(string path) => InShell(path, () =>
     {
         nint pidl = 0;
@@ -175,6 +201,20 @@ internal static class ShellActions
     }
 
     // COM interop requires all preceding vtable slots in each declaration.
+    [ComImport, Guid("A08CE4D0-FA25-44AB-B57C-C7B1C323E0B9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IExplorerCommand
+    {
+        [PreserveSig] int GetTitle(nint selection, out nint title);
+        [PreserveSig] int GetIcon(nint selection, out nint icon);
+        [PreserveSig] int GetToolTip(nint selection, out nint tip);
+        [PreserveSig] int GetCanonicalName(out Guid name);
+        [PreserveSig] int GetState(nint selection, int slow, out uint state);
+        [PreserveSig] int Invoke(nint selection, nint context);
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern int SHCreateShellItemArrayFromShellItem(IShellItem item, in Guid iid, out nint selection);
+
     [ComImport, Guid("000214E4-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IContextMenu
     {

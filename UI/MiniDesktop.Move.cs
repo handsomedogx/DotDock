@@ -13,8 +13,9 @@ internal partial class MiniDesktop
 {
     private readonly DispatcherTimer moveTimer=new(){Interval=TimeSpan.FromMilliseconds(40)};
     private DesktopItem? movingItem;
-    private Cell? destination;
+    private FrameworkElement? destination;
     private static readonly Brush DropBrush=new SolidColorBrush(Color.FromArgb(110,76,150,255));
+    private static readonly Brush RecycleBrush=new SolidColorBrush(Color.FromRgb(218,45,76));
 
     private void WireMove(Cell tile)
     {
@@ -75,11 +76,12 @@ internal partial class MiniDesktop
         };
     }
 
-    private Cell? FolderAt(Point point)
+    private FrameworkElement? DropTargetAt(Point point)
     {
         var hit=Sheet.InputHitTest(point) as DependencyObject;
         while(hit!=null && hit!=Sheet)
         {
+            if(hit==RecycleBin) return RecycleBin;
             if(hit is Cell cell)
                 return cell.DataContext is DesktopItem {IsFolder:true} folder &&
                     !string.Equals(folder.Path,movingItem?.Path,StringComparison.OrdinalIgnoreCase) ? cell : null;
@@ -90,13 +92,31 @@ internal partial class MiniDesktop
 
     private void UpdateMove(Point p)
     {
+        SetDestination(DropTargetAt(p));
+        // Keep the dragged icon beside the button so its release hint stays readable.
+        if(destination==RecycleBin) p=RecycleBin.TranslatePoint(new Point(-24,RecycleBin.ActualHeight/2),Sheet);
         Canvas.SetLeft(DragIcon,p.X-19);
         Canvas.SetTop(DragIcon,p.Y-19);
-        var next=FolderAt(p);
+    }
+
+    private void SetDestination(FrameworkElement? next)
+    {
         if(next==destination) return;
-        if(destination!=null) destination.Background=Brushes.Transparent;
+        if(destination is Cell old) old.Background=Brushes.Transparent;
+        else if(destination==RecycleBin)
+        {
+            RecycleBin.ClearValue(Control.BackgroundProperty);
+            RecycleBin.ClearValue(Control.ForegroundProperty);
+            RecycleLabel.Text="回收站";
+        }
         destination=next;
-        if(next!=null) next.Background=DropBrush;
+        if(next is Cell folder) folder.Background=DropBrush;
+        else if(next==RecycleBin)
+        {
+            RecycleBin.Background=RecycleBrush;
+            RecycleBin.Foreground=Brushes.White;
+            RecycleLabel.Text="松手确认";
+        }
     }
 
     private void CancelMove()
@@ -105,8 +125,7 @@ internal partial class MiniDesktop
         movingItem=null;
         moveTimer.Stop();
         StopScroll();
-        if(destination!=null) destination.Background=Brushes.Transparent;
-        destination=null;
+        SetDestination(null);
         DragIcon.Source=null;
         DragIcon.Visibility=Visibility.Collapsed;
         if(Sheet.IsMouseCaptured) Sheet.ReleaseMouseCapture();
@@ -117,10 +136,18 @@ internal partial class MiniDesktop
     {
         if(movingItem==null) return;
         var source=movingItem;
-        var target=FolderAt(point);
-        bool accept=target==destination && !Placement.EscapeHeld();
+        var icon=DragIcon.Source;
+        var target=DropTargetAt(point);
+        bool accept=target!=null && target==destination && !Placement.EscapeHeld();
         CancelMove();
-        if(!accept || ending || BlockInput || target?.DataContext is not DesktopItem folder) return;
+        if(!accept || ending || BlockInput) return;
+        if(target==RecycleBin)
+        {
+            selected=source;
+            BeginPrompt(Edit.Recycle,icon);
+            return;
+        }
+        if(target is not Cell {DataContext:DesktopItem folder}) return;
         int ticket=session;
         working=true;
         Browser.IsEnabled=false;

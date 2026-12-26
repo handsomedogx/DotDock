@@ -18,25 +18,26 @@ namespace DotDock;
 
 internal partial class MiniDesktop : Window
 {
-    private const int Columns=5, RowHeight=92;
+    private DesktopLayout layout;
+    private int Columns=>layout.Columns;
+    private int RowHeight=>layout.RowHeight;
+    private int ViewRows=>(int)Math.Ceiling(Scroller.ViewportHeight/RowHeight);
     private readonly DesktopCatalog catalog;
     private readonly Motion dock;
     private readonly Preferences preferences;
-    private readonly Action<string?> finish;
-    private bool reduced,vertical,positive;
-    private Point origin;
-    private double gap;
+    private readonly Action<DockEntry?> finish;
+    private bool reduced;
+    private Point frameOrigin;
+    private double pixelsPerDip;
     private readonly string? root;
     private bool disposed,measured,openingRead;
     private int session,brandPalette=-1;
     private DesktopListing? rootListing;
     private readonly DesktopIconCache icons;
-    private sealed class Cell : Grid
+    private sealed class Cell(DesktopLayout layout) : Grid
     {
-        public readonly Image Icon=new(){Width=40,Height=40,Stretch=Stretch.Uniform,
-            RenderTransformOrigin=new Point(.5,.8),RenderTransform=new ScaleTransform()};
-        public readonly TextBlock Label=new(){FontSize=12,TextAlignment=TextAlignment.Center,
-            TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(3,5,3,0)};
+        public readonly DesktopItemView Content=new(layout);
+        public Image Icon=>Content.Icon;
         public readonly Button Open=new();
         public readonly Button Plus=new();
     }
@@ -58,14 +59,16 @@ internal partial class MiniDesktop : Window
     internal int FilteredCount=>filtered.Length;
     internal Grid TileAt(int index)=>visible[index].Element;
     internal bool Ending=>ending;
+    internal bool Transitioning=>Zoom.HasAnimatedProperties;
 
-    public MiniDesktop(Motion dock,Preferences preferences,Action<string?> finish,DesktopIconCache icons,string? root=null)
+    public MiniDesktop(Motion dock,Preferences preferences,Action<DockEntry?> finish,DesktopIconCache icons,string? root=null)
     {
         this.root=root;
         this.dock=dock;
         this.preferences=preferences;
         this.finish=finish;
         this.icons=icons;
+        layout=DesktopLayout.From(dock.Options);
         InitializeComponent();
         InitializeMenu();
         InitializeMove();
@@ -73,9 +76,8 @@ internal partial class MiniDesktop : Window
         chips=[All,Folders,Apps,Files];
         foreach(var chip in chips)
         {
-            chip.MouseEnter+=(_,_)=>{
-                if(!ending && !BlockInput && !Scroller.IsMouseCaptureWithin) chip.IsChecked=true;
-            };
+            // The moving category bar can cross a stationary pointer.
+            chip.MouseEnter+=(_,_)=>{if(!Transitioning) HoverCategory(chip);};
             chip.Checked+=(_,_)=>{
                 if(loading) return;
                 filter=Array.IndexOf(chips,chip);
@@ -89,9 +91,12 @@ internal partial class MiniDesktop : Window
         Scroller.PreviewMouseDown+=(_,_)=>StopScroll();
         Scroller.PreviewTouchDown+=(_,_)=>StopScroll();
         Dismiss.Click+=(_,_)=>finish(null);
-        Explorer.Click+=(_,_)=>finish(root??DesktopCatalog.DesktopPath);
+        Explorer.Click+=(_,_)=>OpenPath(DirectoryHere);
+        RecycleBin.Click+=(_,_)=>{
+            if(!ending && !BlockInput) finish(new DockEntry("recyclebin",null,"回收站"));
+        };
         PreviewMouseWheel+=(_,e)=>{
-            if(!BlockInput || movingItem!=null) ScrollBy(-e.Delta*RowHeight/120d);
+            if(!BlockInput || movingItem!=null) ScrollBy(-e.Delta*RowHeight*(layout.IsList?2:1)/120d);
             e.Handled=true;
         };
         PreviewKeyDown+=(_,e)=>{
@@ -123,6 +128,13 @@ internal partial class MiniDesktop : Window
         };
     }
 
+    private void OpenPath(string path)=>finish(string.IsNullOrEmpty(path)?null:new DockEntry(null,path));
+
+    private void HoverCategory(RadioButton chip)
+    {
+        if(!ending && !BlockInput && !Scroller.IsMouseCaptureWithin) chip.IsChecked=true;
+    }
+
     private void UpdateBrand(int palette)
     {
         if(brandPalette==palette) return;
@@ -149,13 +161,14 @@ internal partial class MiniDesktop : Window
 
     private void PrimeCells()
     {
-        if(disposed || !ending || openingRead || items.Length>0 || pool.Count>=Columns*5) return;
+        if(disposed || !ending || openingRead || items.Length>0 || pool.Count>=Columns*(ViewRows+1)) return;
         // Give input and painting a chance to run between template builds.
+        double width=Tiles.ActualWidth/Columns;
         for(int i=0;i<Columns;i++)
         {
             var tile=BuildCell();
-            tile.Measure(new Size(88,RowHeight));
-            tile.Arrange(new Rect(0,0,88,RowHeight));
+            tile.Measure(new Size(width,RowHeight));
+            tile.Arrange(new Rect(0,0,width,RowHeight));
             pool.Push(tile);
         }
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,PrimeCells);
@@ -176,6 +189,8 @@ internal partial class MiniDesktop : Window
 
     private void ResetRoot()
     {
+        // A parked window skips live previews. Refresh its layout on reuse.
+        ApplyLayout();
         bool changed=filter!=0 || Scroller.VerticalOffset!=0 ||
             (rootListing!=null && rootListing.Items.Length!=items.Length);
         loading=true;
@@ -206,44 +221,49 @@ internal partial class MiniDesktop : Window
         }
     }
 
-    internal void OpenAt(Point origin,bool vertical,bool positive,double gap,bool reduced,int palette)
+    internal void OpenAt(Point origin,Point anchor,Point pearl,double pixelScale)
     {
         Prepare();
         session++;
-        this.origin=origin;
-        this.vertical=vertical;
-        this.positive=positive;
-        this.gap=gap;
-        this.reduced=reduced;
+        reduced=dock.Reduced;
         ending=false;
         IsHitTestVisible=true;
         ResetMenu();
-        ResetRoot();
-        UpdateBrand(palette);
-        double start=IsVisible ? Sheet.Opacity : .12;
-        double zoom=IsVisible ? Zoom.ScaleX : .94;
-        Sheet.BeginAnimation(OpacityProperty,null);
-        Zoom.BeginAnimation(ScaleTransform.ScaleXProperty,null);
-        Zoom.BeginAnimation(ScaleTransform.ScaleYProperty,null);
-        Position();
-        if(!reduced)
-        {
-            Sheet.BeginAnimation(OpacityProperty,Ease(start,1,115));
-            Zoom.BeginAnimation(ScaleTransform.ScaleXProperty,Ease(zoom,1,165));
-            Zoom.BeginAnimation(ScaleTransform.ScaleYProperty,Ease(zoom,1,165));
-        }
+        // A reversal is still showing the previous view. Keep its filter
+        // and scroll position until the window has actually been hidden.
+        bool reversing=IsVisible;
+        if(reversing) ApplyLayout();
+        else ResetRoot();
+        UpdateBrand(dock.Options.Palette);
+        Position(origin,anchor,pixelScale);
+        TrackPearl(pearl);
+        Transition();
         if(!IsVisible) Show();
-        if(!openingRead && (!catalog.IsCurrent || rootListing==null)) _=Refresh(0);
+        if(!openingRead && (!catalog.IsCurrent || rootListing==null)) _=Refresh(reversing?null:0);
     }
 
-    private void Position()
+    private void Position(Point origin,Point anchor,double pixelScale)
     {
         var screen=Screen.FromPoint(new System.Drawing.Point((int)origin.X,(int)origin.Y)).WorkingArea;
-        var hwnd=new WindowInteropHelper(this).Handle;
-        BoundsPixels=Placement.PlaceDesktop(hwnd,screen,origin,vertical,positive,gap);
-        var b=BoundsPixels;
-        Sheet.RenderTransformOrigin=new Point(Math.Clamp((origin.X-b.X)/b.Width,0,1),
-            Math.Clamp((origin.Y-b.Y)/b.Height,0,1));
+        // A parked window may still have the previous monitor's DPI.
+        pixelsPerDip=VisualTreeHelper.GetDpi(Owner).DpiScaleX;
+        var (frame,bounds,windowOrigin)=Placement.PlaceDesktop(Handle,screen,origin,anchor,dock,pixelScale,pixelsPerDip);
+        BoundsPixels=bounds;
+        frameOrigin=frame.TopLeft;
+        Viewport.Width=frame.Width/pixelsPerDip;
+        Viewport.Height=frame.Height/pixelsPerDip;
+        // Set the offset on the same transform as the zoom. A layout offset
+        // would still be at the old edge on the first frame after a move.
+        FrameOffset.X=(frame.X-windowOrigin.X)/pixelsPerDip;
+        FrameOffset.Y=(frame.Y-windowOrigin.Y)/pixelsPerDip;
+    }
+
+    internal void TrackPearl(Point pearl)
+    {
+        // Zoom around the actual pearl, which lies outside the final panel.
+        var pivot=(pearl-frameOrigin)/pixelsPerDip;
+        if(Zoom.CenterX!=pivot.X) Zoom.CenterX=pivot.X;
+        if(Zoom.CenterY!=pivot.Y) Zoom.CenterY=pivot.Y;
     }
 
     private static DoubleAnimation Ease(double start,double end,int ms)=>new(start,end,TimeSpan.FromMilliseconds(ms))
@@ -309,6 +329,18 @@ internal partial class MiniDesktop : Window
             PillPosition.BeginAnimation(TranslateTransform.XProperty,Ease(old,x,155));
     }
 
+    internal void ApplyLayout()
+    {
+        var next=DesktopLayout.From(dock.Options);
+        if(disposed || layout==next) return;
+        int first=(int)(Scroller.VerticalOffset/RowHeight)*Columns;
+        StopScroll();
+        ClearTiles();
+        pool.Clear();
+        layout=next;
+        if(filtered.Length>0) LayoutTiles(first/Columns*RowHeight);
+    }
+
     private void Refilter(double offset)
     {
         StopScroll();
@@ -322,6 +354,11 @@ internal partial class MiniDesktop : Window
         Count.Text=$"{filtered.Length} 个项目";
         Blank.Visibility=filtered.Length==0?Visibility.Visible:Visibility.Collapsed;
         Hint.Text=error??(filter==0?"桌面上还没有项目":"当前目录中没有此类项目");
+        LayoutTiles(offset);
+    }
+
+    private void LayoutTiles(double offset)
+    {
         Tiles.Height=((filtered.Length+Columns-1)/Columns)*(double)RowHeight;
         offset=Math.Clamp(offset,0,Math.Max(0,Tiles.Height-Scroller.ViewportHeight));
         // ScrollViewer updates its extent on the next layout pass. A wheel
@@ -379,10 +416,10 @@ internal partial class MiniDesktop : Window
         cell.Fetch.Cancel();
         cell.Fetch.Dispose();
         var tile=cell.Element;
-        if(destination==tile) destination=null;
+        if(destination==tile) SetDestination(null);
         tile.DataContext=null;
         tile.Icon.Source=null;
-        if(!disposed && pool.Count<Columns*7) pool.Push(tile);
+        if(!disposed && pool.Count<Columns*(ViewRows+3)) pool.Push(tile);
     }
 
     // The canvas has the full extent of the directory. Only rows within one
@@ -433,7 +470,7 @@ internal partial class MiniDesktop : Window
     private void Bind(Cell cell,DesktopItem item,CancellationToken token)
     {
         cell.DataContext=item;
-        cell.Label.Text=item.Label;
+        cell.Content.SetText(item.Label,item.Modified);
         cell.Open.ToolTip=item.Label;
         AutomationProperties.SetName(cell.Open,item.Label);
         cell.Background=Brushes.Transparent;
@@ -450,28 +487,24 @@ internal partial class MiniDesktop : Window
 
     private Cell BuildCell()
     {
-        var tile=new Cell{Margin=new Thickness(2,2,2,2),Background=Brushes.Transparent};
+        var tile=new Cell(layout){Margin=new Thickness(2),Background=Brushes.Transparent};
         var scale=(ScaleTransform)tile.Icon.RenderTransform;
-        RenderOptions.SetBitmapScalingMode(tile.Icon,BitmapScalingMode.Linear);
-        var stack=new StackPanel();
-        stack.Children.Add(tile.Icon);
-        stack.Children.Add(tile.Label);
         var open=tile.Open;
         WireMove(tile);
         open.Style=(Style)FindResource("Item");
-        open.Content=stack;
+        open.Content=tile.Content;
         ToolTipService.SetInitialShowDelay(open,670);
-        open.Click+=(_,_)=>{if(!ending && tile.DataContext is DesktopItem target) finish(target.Path);};
+        open.Click+=(_,_)=>{if(!ending && tile.DataContext is DesktopItem target) OpenPath(target.Path);};
         tile.Children.Add(open);
         var plus=tile.Plus;
         plus.Style=(Style)FindResource("Circle");
         plus.Width=plus.Height=19;
         plus.FontSize=14;
         plus.HorizontalAlignment=HorizontalAlignment.Right;
-        plus.VerticalAlignment=VerticalAlignment.Top;
+        plus.VerticalAlignment=layout.IsList?VerticalAlignment.Center:VerticalAlignment.Top;
         plus.Foreground=Brushes.White;
         plus.Background=(Brush)FindResource("Active");
-        plus.Margin=new Thickness(0,1,1,0);
+        plus.Margin=layout.IsList?new Thickness(0,0,8,0):new Thickness(0,1,1,0);
         AutomationProperties.SetName(plus,"添加到 Dock");
         plus.Click+=async (_,_)=>{
             if(ending || tile.DataContext is not DesktopItem item) return;
@@ -504,25 +537,62 @@ internal partial class MiniDesktop : Window
     internal void Retire(bool instant)
     {
         if(disposed || (ending && !instant)) return;
-        int ticket=++session;
+        session++;
         ending=true;
+        IsHitTestVisible=false;
         CancelMove();
         CloseMenu();
         StopScroll();
         CancelRead();
         catalog.Pause();
-        void Park()
+        Transition(instant);
+    }
+
+    private void Transition(bool instant=false)
+    {
+        const double tipOpacity=.6;
+        int ticket=session;
+        void Complete()
         {
-            if(disposed || ticket!=session || !ending) return;
-            if(IsVisible) Hide();
-            ResetRoot();
+            if(disposed || ticket!=session) return;
+            if(ending && IsVisible) Hide();
+            Zoom.ScaleX=Zoom.ScaleY=ending?0:1;
+            Sheet.BeginAnimation(OpacityProperty,null);
+            Zoom.BeginAnimation(ScaleTransform.ScaleXProperty,null);
+            Zoom.BeginAnimation(ScaleTransform.ScaleYProperty,null);
+            Sheet.CacheMode=null;
+            if(!ending && Categories.IsMouseOver)
+                foreach(var chip in chips)
+                    if(chip.IsMouseOver) HoverCategory(chip);
+            // Rebuild a scrolled/filtered viewport off the last animation frame.
+            if(ending && (filter!=0 || Scroller.VerticalOffset!=0))
+                Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,()=>{
+                    if(!disposed && ticket==session && ending) ResetRoot();
+                });
         }
-        if(instant || reduced || !IsVisible){Park();return;}
-        IsHitTestVisible=false;
-        var fade=Ease(Sheet.Opacity,0,115);
-        fade.Completed+=(_,_)=>Park();
+
+        // Reverse from the live values, including an interrupted fade-out.
+        double alpha=IsVisible?Sheet.Opacity:tipOpacity, scale=IsVisible?Zoom.ScaleX:0;
+        double toAlpha=ending?tipOpacity:1, toScale=ending?0:1;
+        double remaining=Math.Abs(toScale-scale);
+        if(instant || reduced || remaining<.001) { Complete();return; }
+
+        // Composite one surface during the zoom. Release it at rest so text
+        // stays sharp and scrolling doesn't invalidate a panel-sized bitmap.
+        Sheet.CacheMode??=new BitmapCache(VisualTreeHelper.GetDpi(this).DpiScaleX);
+        // Keep the small end visible right up to the pearl. Reverse the
+        // easing on close so the panel follows the same path back into it.
+        var duration=TimeSpan.FromMilliseconds((ending?235:165)*Math.Sqrt(remaining)*100/dock.Options.Speed);
+        var fade=new DoubleAnimation(alpha,toAlpha,duration)
+            {AccelerationRatio=ending?.94:0,DecelerationRatio=ending?0:.94};
+        var zoom=new DoubleAnimation(scale,toScale,duration)
+            {AccelerationRatio=ending?.8:.08,DecelerationRatio=ending?.16:.86};
+        fade.Completed+=(_,_)=>Complete();
+        // Show can paint before the animation clock receives its first tick.
+        // Never expose the full-sized sheet for a frame on a new opening.
+        if(!IsVisible) Zoom.ScaleX=Zoom.ScaleY=0;
         Sheet.BeginAnimation(OpacityProperty,fade);
-        Zoom.BeginAnimation(ScaleTransform.ScaleXProperty,Ease(Zoom.ScaleX,.94,135));
-        Zoom.BeginAnimation(ScaleTransform.ScaleYProperty,Ease(Zoom.ScaleY,.94,135));
+        Zoom.BeginAnimation(ScaleTransform.ScaleXProperty,zoom);
+        Zoom.BeginAnimation(ScaleTransform.ScaleYProperty,zoom);
     }
 }

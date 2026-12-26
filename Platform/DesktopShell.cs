@@ -101,6 +101,7 @@ internal sealed class DesktopShell : IDisposable
     public static bool Launch(string key) => key switch
     {
         "files"    => Start(Path.Combine(GetFolderPath(SpecialFolder.Windows), "explorer.exe")),
+        "recyclebin" => Start(Path.Combine(GetFolderPath(SpecialFolder.Windows), "explorer.exe"), "shell:RecycleBinFolder"),
         "web"      => OpenBrowser(),
         "photos"   => OpenProtocol("ms-photos") || Start(GetFolderPath(SpecialFolder.MyPictures)),
         "music"    => OpenProtocol("ms-media-player") || OpenProtocol("mswindowsmusic")

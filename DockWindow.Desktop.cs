@@ -15,9 +15,8 @@ internal sealed partial class DockWindow
     private readonly DesktopIconCache desktopIcons=new();
     private MiniDesktop? desktop,prepared;
     private bool warming;
-    private bool suspended,requireLeave,reachedPanel,openedThisCycle;
-    private double desktopDwell,outsideSince=-1,openedAt,lastOffer;
-    private Point lastDesktopPosition;
+    private bool suspended,requireLeave,openedThisCycle;
+    private double desktopDwell,closeAt,nearestGap,lastOffer;
 
     private void CheckFullscreen()
     {
@@ -36,9 +35,8 @@ internal sealed partial class DockWindow
         {
             warming=false;
             flyout.IsOpen=false;
-            var retiring=desktop;
+            if(prepared is {IsVisible:false}) prepared.PauseIfHidden();
             DismissDesktop(true);
-            if(retiring==null) prepared?.Retire(true);
             if(tracking) EndDrag();
             State.Suspend();
             ClearLens();
@@ -77,7 +75,9 @@ internal sealed partial class DockWindow
         desktop=null;
         State.DesktopOpen=false;
         State.DesktopProgress=desktopDwell=0;
-        outsideSince=-1;
+        // During a fade the active reference is already cleared. A menu,
+        // move or fullscreen transition must still hide that window now.
+        if(instant && old==null && prepared?.IsVisible==true) old=prepared;
         old?.Retire(instant);
     }
 
@@ -87,27 +87,28 @@ internal sealed partial class DockWindow
         State.DesktopOpen=true;
         openedThisCycle=true;
         State.DesktopProgress=desktopDwell=0;
-        bool sideways=State.Vertical || State.Fan;
-        bool positive=State.Fan ? State.CornerSign.X>0 : State.Flip;
         var pos=ToScreen(State.ExpandedCoreX,0);
         var popup=GetDesktop();
         desktop=popup;
-        reachedPanel=false;
-        openedAt=clock.Elapsed.TotalSeconds;
-        outsideSince=-1;
-        lastDesktopPosition=pos;
-        popup.OpenAt(pos,sideways,positive,(State.Fan?State.TargetRadius+53:53)*view.PixelScale,
-            State.Reduced,State.Options.Palette);
+        closeAt=0;
+        popup.OpenAt(pos,anchor,ToScreen(State.X,State.Y),view.PixelScale);
+        nearestGap=PanelDistanceSquared(popup.BoundsPixels,pos);
+    }
+
+    private static double PanelDistanceSquared(Rect bounds,Point p)
+    {
+        var nearest=new Point(Math.Clamp(p.X,bounds.Left,bounds.Right),Math.Clamp(p.Y,bounds.Top,bounds.Bottom));
+        return (p-nearest).LengthSquared;
     }
 
     private MiniDesktop GetDesktop()
     {
         if(prepared!=null) return prepared;
-        var popup=new MiniDesktop(State,settings,path=>
+        var popup=new MiniDesktop(State,settings,entry=>
         {
             DismissDesktop();
             if(!State.Pinned) State.Fold();
-            if(!string.IsNullOrEmpty(path)) (LaunchDesktopItem??Launch)(new DockEntry(null,path));
+            if(entry!=null) (LaunchDesktopItem??Launch)(entry);
         },desktopIcons,DesktopRoot){Owner=this};
         popup.Closed+=(_,_)=>{
             if(ReferenceEquals(prepared,popup)) prepared=null;
@@ -128,6 +129,8 @@ internal sealed partial class DockWindow
 
     private void UpdateDesktop(double dt,double now,Point screen,Point local)
     {
+        // The dock may already be retracting after desktop was cleared.
+        if(prepared?.Transitioning==true) prepared.TrackPearl(ToScreen(State.X,State.Y));
         bool core=State.OverCore(local);
         if(State.Open==0 && warming)
         {
@@ -141,7 +144,7 @@ internal sealed partial class DockWindow
             Dispatcher.BeginInvoke(DispatcherPriority.Background,PrepareDesktop);
         }
         if((local-new Point(State.X,State.Y)).Length>29 && (local-State.Anchor).Length>32) requireLeave=false;
-        if(State.Open<.8 && desktop==null) openedThisCycle=false;
+        if(!State.DesktopReady && desktop==null) openedThisCycle=false;
         if(State.MenuOpen || State.Editing || State.Dragging || panel?.IsMouseOver==true || suspended)
         {
             DismissDesktop();
@@ -154,7 +157,8 @@ internal sealed partial class DockWindow
                 State.DesktopProgress=desktopDwell=0;
                 return;
             }
-            if(State.Options.OpenWithDock && !openedThisCycle && State.Open>=.99)
+            if(State.Options.OpenWithDock && !openedThisCycle && State.DesktopReady &&
+                (State.Pinned || State.Contains(local)))
             {
                 RequestDesktop();
                 return;
@@ -169,43 +173,48 @@ internal sealed partial class DockWindow
                 RequestDesktop();
                 return;
             }
+            // Explicit dwell times still start when the dock has unfolded.
+            if(State.Open<.99) return;
             desktopDwell+=dt;
             State.DesktopProgress=Math.Min(1,1000*desktopDwell/State.Options.DesktopDelay);
             if(State.DesktopProgress>=1) RequestDesktop();
             return;
         }
 
-        // Keep the panel alive while crossing the gap from the pearl. Its
-        // transparent margins never form a permanent hover target.
         if(desktop.ContextActive)
         {
-            outsideSince=-1;
+            closeAt=0;
             return;
         }
-        var bounds=desktop.BoundsPixels;
-        bool overPanel=bounds.Contains(screen);
-        reachedPanel|=overPanel;
-        var corePos=ToScreen(State.X,State.Y);
-        bool overCore=(screen-corePos).Length<view.PixelScale*29;
-        var bridge=Rect.Union(bounds,corePos);
-        bridge.Inflate(5,5);
-        bool moving=(screen-lastDesktopPosition).LengthSquared>0;
-        lastDesktopPosition=screen;
         if(Placement.EscapeHeld())
         {
             DismissDesktop();
             if(!State.Pinned) State.Fold();
             return;
         }
-        if(overCore || overPanel || desktop.IsMouseCaptureWithin || (tracking && State.Pressed==Motion.Core)
-            || (!reachedPanel && State.Open<.99) || (State.Options.OpenWithDock && State.Contains(local))
-            || (moving && bridge.Contains(screen) && !reachedPanel && now-openedAt<1.6))
-            outsideSince=-1;
-        else
+        var bounds=desktop.BoundsPixels;
+        double gap=PanelDistanceSquared(bounds,screen);
+        // Use the same pearl footprint for entering and leaving. Ctrl+click
+        // can also open the panel before the dock finishes unfolding.
+        if(core || gap==0 || desktop.IsMouseCaptureWithin || (tracking && State.Pressed==Motion.Core)
+            || ((!State.DesktopReady || State.Options.OpenWithDock) && State.Contains(local)))
         {
-            if(outsideSince<0) outsideSince=now;
-            if(Placement.PrimaryHeld() || now-outsideSince>=Math.Max(.2,State.Options.CloseDelay*.001))
-                DismissDesktop();
+            closeAt=0;
+            nearestGap=gap;
+            return;
         }
+
+        // A pass across the pearl should release the panel promptly. Once the
+        // user has entered it (or follows the dock), honor the full leave delay.
+        double delay=State.Options.CloseDelay*.001;
+        if(closeAt==0) closeAt=now+(nearestGap==0 || State.Options.OpenWithDock ? delay : Math.Min(.1,delay));
+        // Renew the crossing grace only on real progress toward the panel,
+        // never on sideways motion or jitter over a neighboring icon.
+        if(gap<nearestGap && Rect.Union(bounds,ToScreen(State.X,State.Y)).Contains(screen))
+        {
+            nearestGap=gap;
+            closeAt=Math.Max(closeAt,now+.16);
+        }
+        if(Placement.PrimaryHeld() || now>=closeAt) DismissDesktop();
     }
 }

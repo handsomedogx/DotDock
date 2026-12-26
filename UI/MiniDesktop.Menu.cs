@@ -35,6 +35,7 @@ internal partial class MiniDesktop
         }
     }
     internal DesktopFlyout Commands=>menu;
+    internal Func<nint,string,string?> RecycleItem {get;set;}=DesktopOperations.Recycle;
     private DesktopItem? selected;
     private Point nativePoint;
     private Cell? highlighted;
@@ -66,6 +67,7 @@ internal partial class MiniDesktop
 
     private void WireFlyout(DesktopFlyout menu)
     {
+        menu.CustomPopupPlacementCallback=PlaceBesidePointer;
         menu.Opened+=(_,_)=>{
             if(reduced || menu.Template.FindName("Sheet",menu) is not Grid sheet) return;
             sheet.RenderTransform=new ScaleTransform();
@@ -79,19 +81,24 @@ internal partial class MiniDesktop
             highlighted=null;
         };
 
-        menu.Open.Click+=(_,_)=>RunAction(()=>{if(selected!=null) finish(selected.Path);});
+        menu.Open.Click+=(_,_)=>RunAction(()=>{if(selected!=null) OpenPath(selected.Path);});
+        menu.OpenChatGPT.Click+=(_,_)=>RunAction(()=>{
+            if(selected is not { IsFolder:true }) return;
+            if(ShellActions.OpenInChatGPT(selected.Path)) finish(null);
+            else ToastMessage("无法打开，请检查文件夹和 ChatGPT 安装");
+        });
         menu.Pin.Click+=(_,_)=>RunAction(ToggleDock);
         menu.Cut.Click+=(_,_)=>RunAction(()=>SetClipboard(true));
         menu.Copy.Click+=(_,_)=>RunAction(()=>SetClipboard(false));
         menu.CopyPath.Click+=(_,_)=>RunAction(()=>Report(DesktopClipboard.PutPath(selected?.Path??DirectoryHere),"已复制路径"));
         menu.Paste.Click+=(_,_)=>RunAction(PasteHere);
-        menu.Rename.Click+=(_,_)=>RunAction(()=>BeginPrompt(Edit.Rename));
-        menu.Recycle.Click+=(_,_)=>RunAction(()=>BeginPrompt(Edit.Recycle));
+        menu.Rename.Click+=(_,_)=>RunAction(()=>BeginPrompt(Edit.Rename,menu.Thumb.Source));
+        menu.Recycle.Click+=(_,_)=>RunAction(()=>BeginPrompt(Edit.Recycle,menu.Thumb.Source));
         menu.NewFolder.Click+=(_,_)=>RunAction(()=>BeginPrompt(Edit.NewFolder));
         menu.NewText.Click+=(_,_)=>RunAction(()=>BeginPrompt(Edit.NewText));
         menu.RefreshItems.Click+=(_,_)=>RunAction(RefreshManually);
         menu.Reveal.Click+=(_,_)=>RunAction(()=>{
-            if(selected==null) finish(DirectoryHere);
+            if(selected==null) OpenPath(DirectoryHere);
             else if(ShellActions.Reveal(selected.Path)) finish(null);
             else ToastMessage("无法定位项目，请检查原路径");
         });
@@ -111,15 +118,28 @@ internal partial class MiniDesktop
     // button-up position, including padding, rather than the last hover state.
     private nint MenuMessage(nint hwnd,int msg,nint wParam,nint lParam,ref bool handled)
     {
+        // The animation can cross the dock. Leave the pearl and app icons
+        // clickable while the panel passes over them.
+        if(msg==0x84) // WM_NCHITTEST uses signed screen coordinates.
+        {
+            var screen=new Point((short)(lParam.ToInt64() & 0xffff),(short)(lParam.ToInt64() >> 16));
+            if(!IsMouseCaptureWithin && (ending || !BoundsPixels.Contains(screen)))
+            {
+                handled=true;
+                return -1;
+            }
+            return 0;
+        }
         if(msg!=0x205 || BlockInput || ending) return 0;
-        var p=PointFromScreen(Placement.MousePoint(hwnd,lParam));
+        var click=Placement.MousePoint(hwnd,lParam);
+        if(!BoundsPixels.Contains(click)) return 0;
+        var p=PointFromScreen(click);
         var source=InputHitTest(p) as FrameworkElement;
         var item=source?.DataContext as DesktopItem;
-        if(!Sheet.IsMouseOver && !new Rect(RenderSize).Contains(p)) return 0;
         StopScroll();
         handled=true;
         int ticket=session;
-        Dispatcher.BeginInvoke(DispatcherPriority.Input,()=>{if(session==ticket) ShowCommands(item,p);});
+        Dispatcher.BeginInvoke(DispatcherPriority.Input,()=>{if(session==ticket) ShowCommands(item,p,besidePointer:true);});
         return 0;
     }
 
@@ -140,7 +160,7 @@ internal partial class MiniDesktop
         var item=focused?.DataContext as DesktopItem;
         if(e.Key==Key.Apps || (e.Key==Key.F10 && Keyboard.Modifiers==ModifierKeys.Shift))
         {
-            var p=focused?.TranslatePoint(new Point(8,8),this)??new Point(36,56);
+            var p=focused?.TranslatePoint(new Point(8,8),this)??Sheet.TranslatePoint(new Point(36,56),this);
             ShowCommands(item,p);
         }
         else if(e.Key==Key.F5) RunAction(RefreshManually);
@@ -169,7 +189,7 @@ internal partial class MiniDesktop
         return true;
     }
 
-    private void ShowCommands(DesktopItem? item,Point point)
+    private void ShowCommands(DesktopItem? item,Point point,bool besidePointer=false)
     {
         if(BlockInput || ending || !IsVisible) return;
         StopScroll();
@@ -179,6 +199,7 @@ internal partial class MiniDesktop
         var chosen=item==null?Visibility.Collapsed:Visibility.Visible;
         var blank=item==null?Visibility.Visible:Visibility.Collapsed;
         menu.Actions.Visibility=menu.Open.Visibility=menu.Pin.Visibility=chosen;
+        menu.OpenChatGPT.Visibility=item is { IsFolder:true }?Visibility.Visible:Visibility.Collapsed;
         menu.More.Visibility=menu.ExtraLine.Visibility=chosen;
         menu.RefreshItems.Visibility=menu.NewFolder.Visibility=menu.NewText.Visibility=menu.SortOptions.Visibility=blank;
         menu.Paste.Visibility=item is { IsFolder:false }?Visibility.Collapsed:Visibility.Visible;
@@ -223,9 +244,29 @@ internal partial class MiniDesktop
         }
 
         menu.PlacementTarget=this;
-        menu.HorizontalOffset=point.X-8;
-        menu.VerticalOffset=point.Y-6;
+        menu.Placement=besidePointer?PlacementMode.Custom:PlacementMode.RelativePoint;
+        menu.PlacementRectangle=new Rect(point,new Size());
+        menu.HorizontalOffset=besidePointer?0:-8;
+        menu.VerticalOffset=besidePointer?0:-6;
         menu.IsOpen=true;
+    }
+
+    private CustomPopupPlacement[] PlaceBesidePointer(Size popup,Size target,Point offset)
+    {
+        // WPF supplies the measured popup in screen pixels. Align the shortcut
+        // row with the click, sliding just enough to stay above the taskbar.
+        var work=System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)nativePoint.X,(int)nativePoint.Y)).WorkingArea;
+        var dpi=VisualTreeHelper.GetDpi(menu);
+        FrameworkElement row=selected==null?menu.SortOptions:menu.Actions;
+        double middle=row.TranslatePoint(new Point(0,row.ActualHeight/2),menu).Y*dpi.DpiScaleY;
+        double y=Math.Clamp(nativePoint.Y-middle,work.Top,Math.Max(work.Top,work.Bottom-popup.Height))-nativePoint.Y;
+        // The sheet has 14 DIP of transparent shadow on each side. Leave an
+        // 8 DIP gap to the visible edge, preferring the right side.
+        double inset=6*dpi.DpiScaleX;
+        return [
+            new CustomPopupPlacement(new Point(-inset,y),PopupPrimaryAxis.Vertical),
+            new CustomPopupPlacement(new Point(inset-popup.Width,y),PopupPrimaryAxis.Vertical)
+        ];
     }
 
     private void ReleaseInteraction()
@@ -319,9 +360,10 @@ internal partial class MiniDesktop
         if(!preferences.Save()) ToastMessage("排序已切换，但未能保存偏好");
     }
 
-    private void BeginPrompt(Edit action)
+    private void BeginPrompt(Edit action,ImageSource? icon=null)
     {
         if(action is Edit.Rename or Edit.Recycle && selected==null) return;
+        Toast.Visibility=Visibility.Collapsed;
         editing=action;
         promptDirectory=DirectoryHere;
         bool recycle=action==Edit.Recycle;
@@ -330,7 +372,7 @@ internal partial class MiniDesktop
         {
             Edit.NewFolder=>DockIcons.Get("files"),
             Edit.NewText=>DockIcons.Get("notes"),
-            _=>menu.Thumb.Source??ShellIcons.Placeholder(path!)
+            _=>icon??ShellIcons.Placeholder(path!)
         };
         PromptTitle.Text=action switch
         {
@@ -346,7 +388,7 @@ internal partial class MiniDesktop
             _=>Path.GetFileName(path)??""
         };
         ConfirmEdit.Content=recycle?"移到回收站":action==Edit.Rename?"确定":"创建";
-        ConfirmEdit.Background=recycle?new SolidColorBrush(Color.FromRgb(218,45,76)):(Brush)FindResource("Active");
+        ConfirmEdit.Background=recycle?RecycleBrush:(Brush)FindResource("Active");
         PromptError.Visibility=Visibility.Collapsed;
         PromptLayer.Visibility=Visibility.Visible;
         Browser.IsEnabled=false;
@@ -381,7 +423,7 @@ internal partial class MiniDesktop
         try
         {
             if(editing!=Edit.Recycle && (string.IsNullOrWhiteSpace(name) || name is "." or "..")) result="请输入有效名称";
-            else if(editing==Edit.Recycle) result=DesktopOperations.Recycle(Handle,entry!.Path);
+            else if(editing==Edit.Recycle) result=RecycleItem(Handle,entry!.Path);
             else
             {
                 if(editing==Edit.NewText && !name.EndsWith(".txt",StringComparison.OrdinalIgnoreCase)) name+=".txt";

@@ -23,7 +23,12 @@ internal partial class SettingsWindow : Window
     private readonly RadioButton[] colors=new RadioButton[4],rates=new RadioButton[3];
     private readonly RadioButton[] directions=new RadioButton[3];
     private readonly RadioButton[] desktopModes=new RadioButton[3];
+    private readonly RadioButton[] desktopViews=new RadioButton[2],cardSizes=new RadioButton[3],listSizes=new RadioButton[3];
+    private DesktopLayout? sampleLayout;
     internal RadioButton DesktopMode(int index)=>desktopModes[index];
+    internal RadioButton DesktopView(int index)=>desktopViews[index];
+    internal RadioButton CardSize(int index)=>cardSizes[index];
+    internal RadioButton ListSize(int index)=>listSizes[index];
     private bool vertical, flip;
     private System.Windows.Vector corner;
     internal RadioButton DirectionChoice(int index)=>directions[index];
@@ -130,6 +135,8 @@ internal partial class SettingsWindow : Window
     {
         Looks.Visibility=Motions.Visibility=Inputs.Visibility=Icons.Visibility=Mirrors.Visibility=DesktopPage.Visibility=Visibility.Collapsed;
         page.Visibility=Visibility.Visible;
+        DesktopPreview.Visibility=DesktopPage.Visibility;
+        DockPreview.Visibility=page==DesktopPage?Visibility.Collapsed:Visibility.Visible;
         UpdateDemo();
         if(!Draft.ReduceMotion && SystemParameters.ClientAreaAnimation)
             page.BeginAnimation(OpacityProperty,new DoubleAnimation(.3,1,TimeSpan.FromMilliseconds(160)));
@@ -199,21 +206,61 @@ internal partial class SettingsWindow : Window
         AddToggle(Inputs,"显示名称",nameof(DockOptions.Labels),"鼠标停在图标上时显示名称",true);
         AddToggle(Inputs,"锁定圆点位置",nameof(DockOptions.LockPosition),"防止误拖圆点，仍可调整图标顺序",null);
         AddToggle(Inputs,"拖出移除",nameof(DockOptions.AllowRemoval),"关闭后仍可从右键菜单移除图标",null);
-        var triggers=new UniformGrid{Rows=1};
-        string[] actions=["悬停圆点","随 Dock 展开","Ctrl + 单击"];
-        for(int i=0;i<actions.Length;i++)
-        {
-            var option=new RadioButton{Content=actions[i],GroupName="desktopMode",FontSize=12,Style=(Style)FindResource("Part")};
-            option.Checked+=(_,_)=>Change(true);
-            desktopModes[i]=option;
-            triggers.Children.Add(option);
-        }
-        Row(DesktopPage,"打开小桌面",new Border{Child=triggers,Width=296,Height=34,CornerRadius=new(17),Padding=new(3),
-            Background=new SolidColorBrush(Color.FromRgb(234,240,248))});
+        AddDesktopChoices(DesktopViews,"小桌面视图",desktopViews,["卡片","列表"],
+            ["M2 2H8V8H2Z M12 2H18V8H12Z M2 12H8V18H2Z M12 12H18V18H12Z",
+             "M2 3H3 M2 10H3 M2 17H3 M7 3H18 M7 10H18 M7 17H18"]);
+        AddDesktopChoices(CardSizes,"卡片大小",cardSizes,["小 · 6 列","中 · 5 列","大 · 4 列"]);
+        AddDesktopChoices(ListSizes,"列表行距",listSizes,["紧凑","标准","宽松"]);
+        AddDesktopChoices(DesktopPage,"打开小桌面",desktopModes,["悬停圆点","随 Dock 展开","Ctrl + 单击"]);
         AddRange(DesktopPage,"圆点悬停等待",nameof(DockOptions.DesktopDelay),0,1200,50,v=>v==0?"即时":v+" ms",true);
         AddToggle(DesktopPage,"全屏时隐藏 Dock",nameof(DockOptions.FullscreenHide),"游戏、视频或 F11 全屏时隐藏圆点和小桌面",null);
-        AddToggle(DesktopPage,"最大化时也隐藏",nameof(DockOptions.MaximizeHide),"点击最大化或双击标题栏，保留任务栏时也隐藏",null);
+        AddToggle(DesktopPage,"最大化时也隐藏",nameof(DockOptions.MaximizeHide),"同屏有最大化窗口时，切到小窗也保持隐藏",null);
         AddToggle(DesktopPage,"显示运行中的应用",nameof(DockOptions.ShowRunningApps),"未固定的应用显示在 Dock 末尾，右键可固定",null);
+    }
+
+    private void AddDesktopChoices(Panel page,string title,RadioButton[] choices,string[] labels,string[]? glyphs=null)
+    {
+        var parts=new UniformGrid{Rows=1};
+        for(int i=0;i<choices.Length;i++)
+        {
+            var option=new RadioButton{Content=labels[i],GroupName=page.Name,FontSize=12,Style=(Style)FindResource("Part")};
+            if(glyphs!=null)
+            {
+                var caption=new StackPanel{Orientation=Orientation.Horizontal};
+                caption.Children.Add(new Path{Style=(Style)FindResource("Glyph"),Data=Geometry.Parse(glyphs[i]),Width=14,Height=14});
+                caption.Children.Add(new TextBlock{Text=labels[i],Margin=new(6,0,0,0)});
+                option.Content=caption;
+            }
+            AutomationProperties.SetName(option,labels[i]);
+            option.Checked+=(_,_)=>Change(true);
+            choices[i]=option;
+            parts.Children.Add(option);
+        }
+        Row(page,title,new Border{Child=parts,Width=296,Height=34,CornerRadius=new(17),Padding=new(3),
+            Background=new SolidColorBrush(page==DesktopPage?Color.FromRgb(234,240,248):Color.FromRgb(222,230,245))});
+    }
+
+    private void UpdateDesktopPreview()
+    {
+        var layout=DesktopLayout.From(Draft);
+        if(sampleLayout==layout) return;
+        sampleLayout=layout;
+        CardSizes.Visibility=layout.IsList?Visibility.Collapsed:Visibility.Visible;
+        ListSizes.Visibility=layout.IsList?Visibility.Visible:Visibility.Collapsed;
+        DesktopSample.Children.Clear();
+        DesktopSample.Columns=layout.Columns;
+        DesktopSample.Rows=layout.IsList?(Draft.DesktopListSize==0?3:2):1;
+        DesktopSample.Height=layout.IsList?DesktopSample.Rows*layout.RowHeight:double.NaN;
+        (string Key,string Name)[] samples=[("files","项目资料"),("photos","旅行照片"),("notes","笔记.txt"),
+            ("music","音乐"),("web","浏览器"),("terminal","终端")];
+        var today=DateTime.Today.AddHours(10);
+        for(int i=0;i<DesktopSample.Columns*DesktopSample.Rows;i++)
+        {
+            var sample=new DesktopItemView(layout);
+            sample.Icon.Source=DockIcons.Get(samples[i].Key);
+            sample.SetText(samples[i].Name,today.AddDays(-i).AddMinutes(-17*i).ToUniversalTime().Ticks);
+            DesktopSample.Children.Add(sample);
+        }
     }
 
     internal void ShowMirrors(FrameworkElement from)
@@ -331,6 +378,9 @@ internal partial class SettingsWindow : Window
         directions[value.Direction].IsChecked=true;
         toggles["CornerFan"].IsChecked=value.CornerFan;
         desktopModes[value.OpenWithDock?1:value.HoverDesktop?0:2].IsChecked=true;
+        desktopViews[value.DesktopList?1:0].IsChecked=true;
+        cardSizes[value.DesktopCardSize].IsChecked=true;
+        listSizes[value.DesktopListSize].IsChecked=true;
         toggles[nameof(value.ShowRunningApps)].IsChecked=value.ShowRunningApps;
         toggles["FullscreenHide"].IsChecked=value.FullscreenHide;
         toggles["MaximizeHide"].IsChecked=value.MaximizeHide;
@@ -368,6 +418,11 @@ internal partial class SettingsWindow : Window
         bool reduced=Draft.ReduceMotion || !SystemParameters.ClientAreaAnimation;
         ranges[nameof(Draft.Speed)].IsEnabled=!reduced;
         foreach(var item in rates) item.IsEnabled=!reduced;
+        if(DesktopPage.Visibility==Visibility.Visible)
+        {
+            UpdateDesktopPreview();
+            return;
+        }
         bool expanded=DockDemo.IsChecked==true;
         bool layout=expanded && Inputs.Visibility==Visibility.Visible;
         Demo.Update(Draft,supported && ReadLens(),expanded,layout && vertical,flip,layout?corner:default);
@@ -381,12 +436,15 @@ internal partial class SettingsWindow : Window
         int rate=Array.FindIndex(rates,x=>x.IsChecked==true);
         int direction=Array.FindIndex(directions,x=>x.IsChecked==true);
         int trigger=Array.FindIndex(desktopModes,x=>x.IsChecked==true);
-        if(palette<0 || rate<0 || direction<0 || trigger<0) return;
+        int cardSize=Array.FindIndex(cardSizes,x=>x.IsChecked==true);
+        int listSize=Array.FindIndex(listSizes,x=>x.IsChecked==true);
+        if(palette<0 || rate<0 || direction<0 || trigger<0 || cardSize<0 || listSize<0) return;
         colorName.Text=names[palette];
         Draft=new DockOptions
         {
             Palette=palette, IdleFps=fps[rate],Direction=direction,CornerFan=Flag("CornerFan"),
             HoverDesktop=trigger!=2,OpenWithDock=trigger==1,DesktopDelay=Value("DesktopDelay"),
+            DesktopList=desktopViews[1].IsChecked==true,DesktopCardSize=cardSize,DesktopListSize=listSize,
             ShowRunningApps=Flag(nameof(Draft.ShowRunningApps)),
             FullscreenHide=Flag("FullscreenHide"),MaximizeHide=Flag("MaximizeHide"),
             Reflections=Flag(nameof(Draft.Reflections)),

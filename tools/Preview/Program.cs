@@ -13,17 +13,19 @@ internal static partial class Preview
     public static void Main(string[] args)
     {
         AppContext.SetSwitch("Switch.System.Windows.Input.Stylus.EnablePointerSupport",true);
+        if (args is ["app-icon", var appId, var oldPath]) { CheckAppIcon(appId, oldPath); return; }
         if(Array.IndexOf(args,"actual-visibility")>=0) { ActualVisibility.Run(); return; }
         if (Array.IndexOf(args,"foreground") >= 0)
         {
             var prefs=Preferences.Load();
             var point=Placement.Restore(prefs)??new Point(SystemParameters.WorkArea.Width/2,SystemParameters.WorkArea.Height/2);
             var detector=new FullscreenDetector();
-            Console.WriteLine($"Current foreground: fullscreen only={detector.ShouldHide(point,false)}, including maximize={detector.ShouldHide(point,true)}, using saved settings={prefs.Options.FullscreenHide&&detector.ShouldHide(point,prefs.Options.MaximizeHide)}");
+            Console.WriteLine($"Dock display: fullscreen only={detector.ShouldHide(point,false)}, including maximize={detector.ShouldHide(point,true)}, using saved settings={prefs.Options.FullscreenHide&&detector.ShouldHide(point,prefs.Options.MaximizeHide)}");
             return;
         }
         if (Array.IndexOf(args,"perf") >= 0) { FrameCheck.Run(); return; }
         if (Array.IndexOf(args,"desktop-perf") >= 0) { DesktopPerf.Run(Array.IndexOf(args,"orb")>=0); return; }
+        if (Array.IndexOf(args,"desktop-transition") >= 0) { DesktopTransitionChecks.Run(); return; }
         if (Array.IndexOf(args,"hover") >= 0) { WindowChecks.Hover(Array.IndexOf(args,"lens")>=0); return; }
         if (Array.IndexOf(args,"window") >= 0) { WindowChecks.Run(); return; }
         if (Array.IndexOf(args,"startup") >= 0) { SettingsChecks.Startup(); return; }
@@ -181,6 +183,38 @@ internal static partial class Preview
         Run(40,far);
         Test(s.Open==0 && s.X==233,"return to anchor");
         Console.WriteLine("Motion checks passed.");
+    }
+
+    // Supply an installed application's ID and an obsolete executable path.
+    // Neither launching the app nor reading the user's preferences is needed.
+    private static void CheckAppIcon(string appId,string oldPath)
+    {
+        static BitmapSource Load(DockEntry entry)
+        {
+            var tile=new Motion([entry]).Items[0];
+            return DockPainter.GetImageAsync(tile).GetAwaiter().GetResult() is BitmapSource {IsFrozen:true} icon
+                ? icon : throw new InvalidOperationException("Expected an app bitmap, got a placeholder.");
+        }
+        static bool Same(BitmapSource a,BitmapSource b)
+        {
+            if(a.Format!=b.Format || a.PixelWidth!=b.PixelWidth || a.PixelHeight!=b.PixelHeight) return false;
+            int stride=(a.PixelWidth*a.Format.BitsPerPixel+7)/8;
+            var left=new byte[stride*a.PixelHeight];
+            var right=new byte[left.Length];
+            a.CopyPixels(left,stride,0);
+            b.CopyPixels(right,stride,0);
+            return left.AsSpan().SequenceEqual(right);
+        }
+        if(File.Exists(oldPath)) throw new InvalidOperationException("Supply a missing executable path.");
+        var old=new DockEntry(null,oldPath,AppId:appId);
+        var icon=Load(old);
+        var local=old with {Path=Environment.ProcessPath,AppId="DotDock.NotInstalled_123456789abcd!App"};
+        if(!Same(Load(local),Load(local with {AppId=null}))) throw new InvalidOperationException("Executable fallback failed.");
+        var custom=old with {Artwork=Path.GetFullPath("Art/DotDock.ico")};
+        if(!Same(Load(custom),Load(custom with {AppId=null}))) throw new InvalidOperationException("Custom artwork ignored.");
+        Directory.CreateDirectory("artifacts");
+        Save(icon,"artifacts/app-icon.png");
+        Console.WriteLine($"Registered app icon {icon.PixelWidth} × {icon.PixelHeight}, executable fallback and custom artwork passed.");
     }
 
     static void Save(BitmapSource source, string file)

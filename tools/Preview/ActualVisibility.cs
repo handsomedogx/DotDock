@@ -19,6 +19,7 @@ using Screen = System.Windows.Forms.Screen;
 internal static class ActualVisibility
 {
     private const string ChildFlag = "DOTDOCK_VISIBILITY_TEST_CHILD";
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(12);
 
     public static void Run()
     {
@@ -35,8 +36,11 @@ internal static class ActualVisibility
             FullscreenHide = true, MaximizeHide = false, HoverDesktop = false, OpenWithDock = false
         };
         using var shell = new DesktopShell();
+        FullscreenDetector? detector = null;
         var dock = new DockWindow(shell, new Preferences { Options = options, Refraction = false, Entries = [] })
         {
+            // Existing maximized apps on this desktop must not affect the probe.
+            DetectFullscreen = (point, maximize) => detector?.ShouldHide(point, maximize) == true,
             ReadCursor = () => new Point(-99999, -99999),
             DesktopRoot = Path.Combine(Path.GetTempPath(), "DotDock-Probe-" + Guid.NewGuid().ToString("N"))
         };
@@ -45,8 +49,8 @@ internal static class ActualVisibility
         {
             try
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(9));
-                await Verify(dock, options, deadline.Token);
+                using var deadline = new CancellationTokenSource(Timeout);
+                await Verify(dock, options, pid => detector = new FullscreenDetector(pid), deadline.Token);
                 Console.WriteLine("跨进程全屏隐藏与恢复测试通过。");
             }
             catch (Exception e)
@@ -63,7 +67,7 @@ internal static class ActualVisibility
         app.Run();
     }
 
-    private static async Task Verify(DockWindow dock, DockOptions options, CancellationToken token)
+    private static async Task Verify(DockWindow dock, DockOptions options, Action<uint> selectProbe, CancellationToken token)
     {
         var monitor = Screen.PrimaryScreen ?? throw new InvalidOperationException("未找到主屏幕");
         var screen = monitor.Bounds;
@@ -84,6 +88,7 @@ internal static class ActualVisibility
         {
             // The only process receiving foreground permission is this child.
             AllowSetForegroundWindow((uint)child.Id);
+            selectProbe((uint)child.Id);
             await Expect("普通最大化", true, false, null);
             await Expect("普通最大化", false, true, null);
             if (Math.Max(screen.Width - work.Width, screen.Height - work.Height) > 6)
@@ -95,8 +100,15 @@ internal static class ActualVisibility
             else Console.WriteLine("工作区与屏幕边界重合，跳过独立工作区检查。");
             child.StandardInput.WriteLine("full");
             await Expect("无边框全屏", false, false, screen);
+            child.StandardInput.WriteLine("overlay");
+            await Expect("全屏窗口上有独立小窗", false, false, screen, overlay: true);
             child.StandardInput.WriteLine("small");
-            await Expect("居中小窗", false, true, Rectangle.Empty);
+            await Expect("后方窗口还原为小窗", true, true, Rectangle.Empty, overlay: true);
+            child.StandardInput.WriteLine("maximize");
+            await Expect("最大化窗口上有独立小窗", false, true, null, overlay: true);
+            await Expect("最大化窗口上有独立小窗", true, false, null, overlay: true);
+            child.StandardInput.WriteLine("minimize");
+            await Expect("后方最大化窗口最小化", true, true, null, overlay: true, minimized: true);
         }
         finally
         {
@@ -107,7 +119,8 @@ internal static class ActualVisibility
             catch (TimeoutException) { if (!child.HasExited) child.Kill(); }
         }
 
-        async Task Expect(string phase, bool includeMaximized, bool visible, Rectangle? bounds)
+        async Task Expect(string phase, bool includeMaximized, bool visible, Rectangle? bounds,
+            bool overlay = false, bool minimized = false)
         {
             dock.ApplyAppearance(options with { MaximizeHide = includeMaximized }, false);
             var clock = Stopwatch.StartNew();
@@ -120,13 +133,15 @@ internal static class ActualVisibility
                 if (child.HasExited) throw new InvalidOperationException("测试窗口已关闭");
                 nint foreground = GetForegroundWindow();
                 GetWindowThreadProcessId(foreground, out uint pid);
-                if (pid != child.Id || (probe != 0 && foreground != probe))
+                if (pid != child.Id)
                 {
                     if (probe != 0) throw new InvalidOperationException("已切换前台窗口，测试停止");
                     continue;
                 }
-                probe = foreground;
-                geometry = Matches(probe, bounds, work);
+                if (probe == 0) probe = foreground;
+                geometry = (minimized ? IsIconic(probe) : Matches(probe, bounds, work)) && (overlay
+                    ? foreground != probe && Matches(foreground, Rectangle.Empty, work)
+                    : foreground == probe);
                 if (!geometry || dock.IsVisible != visible || IsWindowVisible(dockHandle) != visible)
                 {
                     stable = -1;
@@ -157,7 +172,7 @@ internal static class ActualVisibility
 
     private static void RunForeground()
     {
-        var app = new Application();
+        var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         var monitor = Screen.PrimaryScreen!;
         var work = monitor.WorkingArea;
         var stage = new TextBlock { Text = "普通最大化", FontSize = 17, HorizontalAlignment = HorizontalAlignment.Center };
@@ -180,7 +195,7 @@ internal static class ActualVisibility
                 }
             }
         };
-        var watchdog = new DispatcherTimer { Interval = TimeSpan.FromSeconds(9) };
+        var watchdog = new DispatcherTimer { Interval = Timeout };
         watchdog.Tick += (_, _) => window.Close();
         window.Closed += (_, _) => watchdog.Stop();
         window.KeyDown += (_, e) => { if (e.Key == Key.Escape) window.Close(); };
@@ -188,12 +203,39 @@ internal static class ActualVisibility
         {
             watchdog.Start();
             nint hwnd = new WindowInteropHelper(window).Handle;
+            Window? overlay = null;
             if (!window.IsActive) window.Activate();
             while (window.IsVisible)
             {
                 string? command = await Task.Run(() => Console.ReadLine());
                 if (!window.IsVisible) return;
-                if (command is not ("work" or "full" or "small") || GetForegroundWindow() != hwnd) break;
+                if (GetForegroundWindow() != (overlay == null ? hwnd : new WindowInteropHelper(overlay).Handle)) break;
+                if (command == "overlay")
+                {
+                    // Deliberately leave Owner unset. Following GA_ROOTOWNER cannot find the backdrop.
+                    var area = SystemParameters.WorkArea;
+                    overlay = new Window
+                    {
+                        Title = "独立小窗 · 按 Esc 结束测试", Width = 300, Height = 120,
+                        Left = area.Left + (area.Width - 300) / 2, Top = area.Top + (area.Height - 120) / 2,
+                        Topmost = true
+                    };
+                    overlay.KeyDown += (_, e) => { if (e.Key == Key.Escape) window.Close(); };
+                    overlay.Show();
+                    continue;
+                }
+                if (command == "maximize" && overlay != null)
+                {
+                    window.WindowState = WindowState.Maximized;
+                    overlay.Activate();
+                    continue;
+                }
+                if (command == "minimize")
+                {
+                    ShowWindow(hwnd, 7); // SW_SHOWMINNOACTIVE keeps the overlay focused.
+                    continue;
+                }
+                if (command is not ("work" or "full" or "small")) break;
                 bool small = command == "small";
                 window.WindowState = WindowState.Normal;
                 window.WindowStyle = small ? WindowStyle.SingleBorderWindow : WindowStyle.None;
@@ -223,6 +265,8 @@ internal static class ActualVisibility
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out NativeRect rect);
     [DllImport("user32.dll")] private static extern uint GetWindowLongW(nint hwnd, int index);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(nint hwnd, int command);
     [DllImport("user32.dll")] private static extern bool IsZoomed(nint hwnd);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
 }

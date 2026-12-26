@@ -6,30 +6,41 @@ using Point = System.Windows.Point;
 
 namespace DotDock;
 
-internal sealed class FullscreenDetector
+internal sealed class FullscreenDetector(uint? onlyProcessId = null)
 {
     private const int Style = -16, ExStyle = -20;
     private const uint Child = 0x40000000, Caption = 0x00C00000;
     private const uint ToolWindow = 0x80, NoActivate = 0x08000000, Transparent = 0x20;
     private const uint ExtendedFrameBounds = 9, Cloaked = 14;
     private readonly char[] className = new char[256];
+    private nint lastCovering;
 
-    // Placement, the PMv2 UI thread and DWM all use physical screen pixels.
-    // A foreground dialog can belong to a fullscreen window. Follow only the
-    // same application's owner, never arbitrary covered windows lower in Z order.
     public bool ShouldHide(Point screenAnchor, bool includeMaximized = false)
     {
-        nint window = GetForegroundWindow();
-        if(window==0 || GetWindowThreadProcessId(window,out uint pid)==0 || pid==Environment.ProcessId) return false;
-        if (Eligible(window) && CoversMonitor(window,screenAnchor,includeMaximized)) return true;
-        nint owner=GetAncestor(window,3); // GA_ROOTOWNER
-        return owner!=0 && owner!=window && GetWindowThreadProcessId(owner,out uint parentPid)!=0 &&
-            parentPid==pid && Eligible(owner) && CoversMonitor(owner,screenAnchor,includeMaximized);
+        // Keep the live preview available while interacting with DotDock settings.
+        nint foreground = GetForegroundWindow();
+        if (foreground != 0 && GetWindowThreadProcessId(foreground, out uint pid) != 0 &&
+            pid == Environment.ProcessId) return false;
+        if (!TryGetMonitor(screenAnchor, out var info)) return false;
+
+        // A small foreground window can sit over an unrelated maximized app.
+        // Recheck the last match on every tick to avoid rescanning while hidden.
+        if (lastCovering != 0 && IsCovering(lastCovering, info, includeMaximized)) return true;
+        lastCovering = 0;
+        EnumWindows((window, _) =>
+        {
+            if (!IsCovering(window, info, includeMaximized)) return true;
+            lastCovering = window;
+            return false;
+        }, 0);
+        return lastCovering != 0;
     }
 
-    private bool Eligible(nint window)
+    private bool IsCovering(nint window, in MonitorInfo info, bool includeMaximized)
     {
-        if (!IsWindow(window) || !IsWindowVisible(window) || IsIconic(window) ||
+        if (!IsWindowVisible(window) || IsIconic(window) ||
+            GetWindowThreadProcessId(window, out uint pid) == 0 || pid == Environment.ProcessId ||
+            (onlyProcessId.HasValue && pid != onlyProcessId.Value) ||
             window == GetDesktopWindow() || window == GetShellWindow()) return false;
         uint style = GetWindowLongW(window, Style);
         if ((style & Child) != 0 || (GetWindowLongW(window, ExStyle) & (ToolWindow | NoActivate | Transparent)) != 0)
@@ -43,35 +54,37 @@ internal sealed class FullscreenDetector
             "TaskSwitcherWnd" or "XamlExplorerHostIslandWindow" or "#32768" or "tooltips_class32")
             return false;
 
-        if (DwmGetWindowAttribute(window, Cloaked, out uint cloak, sizeof(uint)) >= 0 && cloak != 0)
-            return false;
-
-        return true;
+        if (!CoversMonitor(window, info, includeMaximized, style)) return false;
+        // Windows on other virtual desktops can still have WS_VISIBLE.
+        return DwmGetWindowAttribute(window, Cloaked, out uint cloak, sizeof(uint)) < 0 || cloak == 0;
     }
 
-    internal static bool CoversMonitor(nint window,Point screenAnchor,bool includeMaximized)
+    // Placement, the PMv2 UI thread and DWM all use physical screen pixels.
+    private static bool TryGetMonitor(Point screenAnchor, out MonitorInfo info)
     {
-        uint style=GetWindowLongW(window,Style);
+        info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!double.IsFinite(screenAnchor.X) || !double.IsFinite(screenAnchor.Y)) return false;
         var anchor = new PixelPoint((int)Math.Floor(screenAnchor.X), (int)Math.Floor(screenAnchor.Y));
         nint monitor = MonitorFromPoint(anchor, 0); // MONITOR_DEFAULTTONULL during display changes
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (monitor == 0 || !GetMonitorInfoW(monitor, ref info)) return false;
+        return monitor != 0 && GetMonitorInfoW(monitor, ref info);
+    }
 
-        // GetWindowRect includes the invisible resize borders on modern Windows.
+    internal static bool CoversMonitor(nint window, Point screenAnchor, bool includeMaximized) =>
+        TryGetMonitor(screenAnchor, out var info) && CoversMonitor(window, info, includeMaximized, GetWindowLongW(window, Style));
+
+    private static bool CoversMonitor(nint window, in MonitorInfo info, bool includeMaximized, uint style)
+    {
+        // Reject small windows and other displays before querying DWM. The outer
+        // bounds include resize borders, which are valid for maximized apps only.
+        if (!GetWindowRect(window, out NativeRect outer)) return false;
+        bool zoomed = IsZoomed(window), caption = (style & Caption) == Caption;
+        int dpi = (int)GetDpiForWindow(window);
+        if (!CoversDisplay(outer.Rect, info.Screen.Rect, info.Work.Rect, zoomed, includeMaximized, dpi, caption))
+            return false;
+        if (includeMaximized && zoomed) return true;
         if (DwmGetWindowAttribute(window, ExtendedFrameBounds, out NativeRect frame, Marshal.SizeOf<NativeRect>()) < 0
-            || frame.Right <= frame.Left || frame.Bottom <= frame.Top)
-        {
-            if (!GetWindowRect(window, out frame)) return false;
-        }
-
-        bool zoomed=IsZoomed(window), caption=(style & Caption)==Caption;
-        int dpi=(int)GetDpiForWindow(window);
-        if(CoversDisplay(frame.Rect,info.Screen.Rect,info.Work.Rect,zoomed,includeMaximized,dpi,caption)) return true;
-        // A maximized app with custom chrome may inset its visible DWM frame.
-        // Only consult resize borders in the explicit maximized-window mode.
-        return includeMaximized && zoomed && GetWindowRect(window,out NativeRect outer) &&
-            CoversDisplay(outer.Rect,info.Screen.Rect,info.Work.Rect,true,true,dpi,caption);
+            || frame.Right <= frame.Left || frame.Bottom <= frame.Top) return true;
+        return CoversDisplay(frame.Rect, info.Screen.Rect, info.Work.Rect, zoomed, includeMaximized, dpi, caption);
     }
 
     internal static bool CoversDisplay(Rectangle frame, Rectangle screen, Rectangle workArea,
@@ -112,11 +125,11 @@ internal sealed class FullscreenDetector
         public uint Flags;
     }
 
+    private delegate bool WindowCallback(nint window, nint data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback callback, nint data);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern nint GetAncestor(nint hwnd, uint flags);
     [DllImport("user32.dll")] private static extern nint GetDesktopWindow();
     [DllImport("user32.dll")] private static extern nint GetShellWindow();
-    [DllImport("user32.dll")] private static extern bool IsWindow(nint window);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
     [DllImport("user32.dll")] private static extern bool IsZoomed(nint window);

@@ -66,6 +66,7 @@ internal sealed partial class DockWindow : Window
     internal DockView Surface => view;
     internal Flyout Menu => flyout;
     internal SettingsWindow? Panel => panel;
+    internal StartupRegistration? Startup {get;init;}
     internal Func<Point> ReadCursor { get; init; } = Placement.Cursor;
 
     public DockWindow(DesktopShell desktop, Preferences prefs)
@@ -124,6 +125,10 @@ internal sealed partial class DockWindow : Window
             if(menuIndex<0 || menuIndex>=State.Items.Count) return;
             OpenTile(menuIndex);
         };
+        flyout.OpenChatGPT.Click+=(_,_)=>{
+            if(flyout.OpenChatGPT.CommandParameter is string folder && !ShellActions.OpenInChatGPT(folder))
+                State.Notify("无法打开，请检查文件夹和 ChatGPT 安装");
+        };
         flyout.PinEntry.Click+=(_,_)=>{
             if(menuIndex>=State.FixedCount && menuIndex<State.Items.Count)
                 State.PinEntry(State.Items[menuIndex].Entry);
@@ -133,15 +138,8 @@ internal sealed partial class DockWindow : Window
         flyout.Pin.Click += (_,_) => TogglePin();
         flyout.Desktop.Click += (_,_) => ToggleDesktop();
         flyout.Reset.Click += (_,_) => Recenter();
-        flyout.Quit.Click += (_,_) =>
-        {
-            // Let the menu release its capture before destroying the HWND.
-            flyout.IsOpen=false;
-            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,() =>
-            {
-                if (!finished) Close();
-            });
-        };
+        flyout.Restart.Click += (_,_) => RequestExit(restart:true);
+        flyout.Quit.Click += (_,_) => RequestExit(restart:false);
         tray.Text = "DotDock  ·  单击移回底部，右键打开菜单";
         tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         tray.MouseClick += (_,e) =>
@@ -154,6 +152,22 @@ internal sealed partial class DockWindow : Window
         visibilityTimer.Tick+=(_,_)=>CheckFullscreen();
         Loaded += (_,_) => Start();
         ContentRendered+=(_,_)=>Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,PrepareDesktop);
+    }
+
+    private void RequestExit(bool restart)
+    {
+        // Let the menu release its capture before destroying the HWND.
+        flyout.IsOpen=false;
+        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,() =>
+        {
+            if (finished) return;
+            if (restart && !Program.StartReplacement())
+            {
+                State.Notify("重启失败，请检查应用路径");
+                return;
+            }
+            Close();
+        });
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -471,6 +485,7 @@ internal sealed partial class DockWindow : Window
         if(finished) return;
         var old=State.Options;
         State.Options=options;
+        desktop?.ApplyLayout();
         if(old.ShowRunningApps!=options.ShowRunningApps) nextRunning=0;
         State.Reduced=options.ReduceMotion || !SystemParameters.ClientAreaAnimation;
         if(useLens!=refraction || options.GlassOpacity==0) ClearLens();
@@ -516,7 +531,7 @@ internal sealed partial class DockWindow : Window
         flyout.IsOpen=false;
         if(panel!=null) { if(!panel.IsVisible) panel.Show(); panel.Activate(); return; }
         panel=new SettingsWindow(settings.Options,settings.Refraction,supportLens,State.FixedEntries(),
-            ApplyAppearance,CommitAppearance,anchor) {Owner=this};
+            ApplyAppearance,CommitAppearance,anchor,Startup) {Owner=this};
         panel.SetAxis(State.Vertical,State.Flip,State.CornerSign);
         panel.Closed+=(_,_)=>panel=null;
         panel.Show();
@@ -529,6 +544,9 @@ internal sealed partial class DockWindow : Window
         DismissDesktop(true);
         menuIndex=index;
         flyout.OpenEntry.Visibility=index>=0 ? Visibility.Visible : Visibility.Collapsed;
+        string? path=index>=0?State.Items[index].Entry.Path:null;
+        flyout.OpenChatGPT.CommandParameter=path;
+        flyout.OpenChatGPT.Visibility=System.IO.Directory.Exists(path)?Visibility.Visible:Visibility.Collapsed;
         flyout.Brand.Source=SettingsWindow.Swatch(State.Options.Palette);
         if(index>=0)
         {

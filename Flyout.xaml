@@ -106,6 +106,9 @@
     <MenuItem x:Name="OpenEntry" Header="打开" Height="43" FontWeight="SemiBold" Tag="detail">
         <MenuItem.Icon><Image x:Name="EntryImage" Width="26" Height="26"/></MenuItem.Icon>
     </MenuItem>
+    <MenuItem x:Name="OpenChatGPT" Header="使用 ChatGPT 打开" Visibility="Collapsed">
+        <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M5 3H15Q19 3 19 7V12Q19 16 15 16H9L4 19V16Q1 15 1 12V7Q1 3 5 3Z M6 8H14 M6 11H11"/></MenuItem.Icon>
+    </MenuItem>
     <MenuItem x:Name="PinEntry" Header="固定到 Dock" Visibility="Collapsed">
         <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M12 2 L18 8 L14 9 L11 12 L11 16 L4 9 L8 9 L11 6 Z M7.5 12.5 L2 18"/></MenuItem.Icon>
     </MenuItem>
@@ -134,6 +137,9 @@
         <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M3 18 H17 M10 2 V13 M5 8 L10 13 L15 8"/></MenuItem.Icon>
     </MenuItem>
     <Separator/>
+    <MenuItem x:Name="Restart" Header="重启应用">
+        <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M17 7 A7.5 7.5 0 1 0 17 13 M17 2 V7 H12"/></MenuItem.Icon>
+    </MenuItem>
     <MenuItem x:Name="Quit" Header="退出 DotDock" Tag="danger">
         <MenuItem.Icon><Path Style="{StaticResource Glyph}" Data="M10 1 V9 M5 4 A8 8 0 1 0 15 4"/></MenuItem.Icon>
     </MenuItem>

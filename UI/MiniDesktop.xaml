@@ -96,9 +96,15 @@
             </Style>
         </ResourceDictionary>
     </Window.Resources>
-    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
-        <Grid Width="512" Height="435" x:Name="Sheet" RenderTransformOrigin="0.5,0">
-            <Grid.RenderTransform><ScaleTransform x:Name="Zoom"/></Grid.RenderTransform>
+    <Canvas>
+    <Viewbox x:Name="Viewport" Stretch="Uniform" StretchDirection="DownOnly">
+        <Viewbox.RenderTransform>
+            <TransformGroup>
+                <ScaleTransform x:Name="Zoom"/>
+                <TranslateTransform x:Name="FrameOffset"/>
+            </TransformGroup>
+        </Viewbox.RenderTransform>
+        <Grid Width="512" Height="435" x:Name="Sheet">
             <Border Margin="18,14,18,22" Background="#D8DFE8FF" CornerRadius="29" CacheMode="BitmapCache">
                 <Border.Effect><DropShadowEffect BlurRadius="27" ShadowDepth="5" Opacity=".29" Direction="270" Color="#0C224F"/></Border.Effect>
             </Border>
@@ -129,6 +135,14 @@
                             <TextBlock x:Name="Count" FontSize="12" Foreground="#586985" VerticalAlignment="Center" Margin="0,2,0,0"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Grid.Column="2">
+                            <Button x:Name="RecycleBin" Style="{StaticResource Circle}" Width="80" Margin="0,0,8,0"
+                                    ToolTip="单击打开回收站，拖入项目后松手确认" AutomationProperties.Name="打开回收站">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource Glyph}" Width="15" Height="15"
+                                          Data="M2 5H18 M7 5V2H13V5 M4 5L5 17 Q5 19 7 19 H13 Q15 19 15 17 L16 5 M8 9V15 M12 9V15"/>
+                                    <TextBlock x:Name="RecycleLabel" Text="回收站" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             <Button x:Name="MoreActions" Margin="0,0,8,0" Style="{StaticResource Circle}" ToolTip="小桌面菜单" AutomationProperties.Name="小桌面菜单">
                                 <Path Style="{StaticResource Glyph}" Width="15" Height="4" StrokeThickness="2.5" Data="M2 9V9.2 M9 9V9.2 M16 9V9.2"/>
                             </Button>
@@ -209,4 +223,5 @@
             </Border>
         </Grid>
     </Viewbox>
+    </Canvas>
 </Window>
